@@ -449,10 +449,14 @@ Se aplica **antes de guardar** y se repite al exportar con las reglas vigentes. 
 
 | Grupo | Qué incluye | En disco | Valor real |
 |---|---|---|---|
-| Permanente | Claves `password`, `passwd`, `pwd`, `pass`, `clave`, `contraseña`, `secret`, `otp`, `pin`, `card_number`, `cvv`. `Authorization: Basic`, porque contiene la contraseña | `[REDACTED]` | Se descarta |
-| Recuperable | `Authorization` salvo `Basic`, `Cookie`, `Set-Cookie`, `Proxy-Authorization` salvo `Basic`, `X-Api-Key`, `X-CSRF-Token` y similares. Claves `token`, `access_token`, `refresh_token`, `id_token`, `api_key`, `session`. JWT y `Bearer ...` en texto libre | `[REDACTED:<id>]` | En memoria |
+| Permanente | Claves `password`, `passwd`, `passcode`, `passphrase`, `pwd`, `pass`, `clave`, `contraseña`, `secret`, `otp`, `one_time_code`, `pin`, `card_number`, `cvv`, `cvc`. `Authorization: Basic` y las credenciales dentro de una URL, porque contienen la contraseña | `[REDACTED]` | Se descarta |
+| Recuperable | `Authorization` salvo `Basic`, `Cookie`, `Set-Cookie`, `Proxy-Authorization` salvo `Basic`, `X-Api-Key`, `X-CSRF-Token` y similares. Claves que contienen `token`, `api_key`, `session`, `authorization`, `cookie`, `csrf` o `xsrf`, y las claves `jwt` y `sid`. JWT y `Bearer ...` en texto libre | `[REDACTED:<id>]` | En memoria |
 
 - Las claves se buscan en JSON, formularios y query string, sin distinguir mayúsculas, guiones ni guiones bajos. La clave se conserva y solo se reemplaza el valor.
+- Las claves compuestas también cuentan: `newPassword` y `user[password]` se tratan como `password`. Las cortas, como `pin`, deben ser una palabra completa, para no confundirlas con `pinterest`.
+- Las claves que describen un token no se censuran: `token_type`, `expires_in`, `session_duration`.
+- En texto libre, un valor recuperable se censura solo si parece un token. Así `Invalid token: expired` se sigue leyendo.
+- También se revisan URLs dentro de otros valores, campos de HTML y XML, y formularios multipart.
 - Si un valor cae en los dos grupos, gana el permanente.
 - La lista se puede ampliar en ajustes. Una clave nueva entra en el grupo permanente y se aplica también al exportar sesiones anteriores.
 - El array `cookies` del HAR se censura igual que el header.
@@ -483,6 +487,7 @@ El README y la pantalla de exportación los advierten:
 
 - No detecta datos personales como nombres o correos.
 - No detecta un secreto enviado con una clave desconocida.
+- No detecta un token opaco que la página imprime en la consola sin nombre, salvo que sea un JWT o vaya tras `Bearer`.
 - No cubre las capturas.
 
 ## 6. Comportamiento de Chrome
@@ -625,6 +630,8 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 
 #### T-04: Censura
 
+**Estado:** hecho el 2026-12-22
+
 **Depende de:** T-03
 
 **Qué se construye.** Reglas de 5.1 como funciones puras, el tipo `Redacted<T>` y la reinserción de tokens. Censurar devuelve el dato censurado y la lista de valores recuperables.
@@ -633,7 +640,9 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 
 - `src/core/redaction/rules.ts`
 - `src/core/redaction/redact.ts`
-- `src/core/redaction/redacted.ts`
+- `src/core/redaction/scrubber.ts`
+- `src/core/redaction/json.ts`
+- `src/core/redaction/markers.ts`
 - `src/core/redaction/restore.ts`
 - `tests/unit/redaction/`
 
@@ -641,12 +650,12 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 
 **Criterios de aceptación**
 
-- [ ] Cubre headers, JSON anidado, formularios, query string, JWT y `Bearer`.
-- [ ] Censurar dos veces da el mismo resultado.
-- [ ] Un JSON inválido con `password` no deja pasar el valor.
-- [ ] Un valor permanente, incluido `Authorization: Basic`, nunca aparece en la lista de recuperables.
-- [ ] Censurar y reinsertar devuelve el request original, salvo los valores permanentes.
-- [ ] No se puede crear un `Redacted<T>` fuera de `core/redaction`.
+- [x] Cubre headers, JSON anidado, formularios, query string, JWT y `Bearer`.
+- [x] Censurar dos veces da el mismo resultado.
+- [x] Un JSON inválido con `password` no deja pasar el valor.
+- [x] Un valor permanente, incluido `Authorization: Basic`, nunca aparece en la lista de recuperables.
+- [x] Censurar y reinsertar devuelve el request original, salvo los valores permanentes.
+- [x] No se puede crear un `Redacted<T>` fuera de `core/redaction`.
 
 #### T-05: Almacenamiento
 
