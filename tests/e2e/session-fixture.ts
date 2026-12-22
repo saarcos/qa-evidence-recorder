@@ -18,6 +18,7 @@ const fromRoot = (path: string) => fileURLToPath(new URL(`../../${path}`, import
 export interface Recorder {
   start: (tabId: number) => Promise<SessionResult>;
   reconnect: (tabId: number) => Promise<SessionResult>;
+  loseConnection: (tabId: number) => Promise<void>;
   stop: () => Promise<SessionResult>;
   log: (sessionId: string, texts: string[]) => Promise<void>;
   sessions: () => Promise<Session[]>;
@@ -73,6 +74,9 @@ export const test = base.extend<{ recorder: Recorder }, { harnessPath: string }>
     await use({
       start: (tabId) => request({ type: "start", tabId }),
       reconnect: (tabId) => request({ type: "reconnect", tabId }),
+      loseConnection: async (tabId) => {
+        await request({ type: "lose-connection", tabId });
+      },
       stop: () => request({ type: "stop" }),
       log: async (sessionId, texts) => {
         await request({ type: "log", sessionId, texts });

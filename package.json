@@ -26,6 +26,7 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@wxt-dev/module-react": "1.2.2",
+    "devtools-protocol": "0.0.1779893",
     "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "fake-indexeddb": "6.2.9",

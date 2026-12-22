@@ -15,6 +15,11 @@ const EXTENSION_APIS = {
   message: "Extension APIs belong in platform. See IMPLEMENTATION.md 4.2.",
 };
 
+const CDP_TYPES = {
+  regex: "^devtools-protocol",
+  message: "CDP types stay in platform/cdp and core/normalize. See IMPLEMENTATION.md 4.3, A9.",
+};
+
 const EXTENSION_GLOBALS = ["chrome", "browser", "indexedDB"];
 const DOM_GLOBALS = ["window", "document", "navigator", "localStorage", "sessionStorage"];
 
@@ -25,6 +30,12 @@ const layer = (name, patterns, globals) => ({
     "no-restricted-globals": ["error", ...globals],
   },
 });
+
+const CORE_IMPORTS = [
+  outside("nothing", ["application", "platform", "recorder", "ui", "entrypoints"]),
+  EXTENSION_APIS,
+];
+const CORE_GLOBALS = [...EXTENSION_GLOBALS, ...DOM_GLOBALS, "fetch"];
 
 export default defineConfig(
   globalIgnores([".output/", ".wxt/", "coverage/"]),
@@ -76,17 +87,11 @@ export default defineConfig(
     },
   },
   { files: ["src/**/*.tsx"], extends: [reactHooks.configs.flat.recommended] },
-  layer(
-    "core",
-    [
-      outside("nothing", ["application", "platform", "recorder", "ui", "entrypoints"]),
-      EXTENSION_APIS,
-    ],
-    [...EXTENSION_GLOBALS, ...DOM_GLOBALS, "fetch"],
-  ),
+  layer("core", [...CORE_IMPORTS, CDP_TYPES], CORE_GLOBALS),
+  layer("core/normalize", CORE_IMPORTS, CORE_GLOBALS),
   layer(
     "application",
-    [outside("core", ["platform", "recorder", "ui", "entrypoints"]), EXTENSION_APIS],
+    [outside("core", ["platform", "recorder", "ui", "entrypoints"]), EXTENSION_APIS, CDP_TYPES],
     [...EXTENSION_GLOBALS, ...DOM_GLOBALS],
   ),
   layer(
@@ -106,12 +111,17 @@ export default defineConfig(
     [
       outside("core/model", ["application", "platform", "ui", "entrypoints", "core(?!/model/)"]),
       EXTENSION_APIS,
+      CDP_TYPES,
     ],
     EXTENSION_GLOBALS,
   ),
   layer(
     "ui",
-    [outside("core, application", ["platform", "recorder", "entrypoints"]), EXTENSION_APIS],
+    [
+      outside("core, application", ["platform", "recorder", "entrypoints"]),
+      EXTENSION_APIS,
+      CDP_TYPES,
+    ],
     EXTENSION_GLOBALS,
   ),
 );

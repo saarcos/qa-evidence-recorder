@@ -1,9 +1,12 @@
 import type { Browser } from "wxt/browser";
-import type { DebuggerPort } from "@/application/ports";
+import type { ProtocolMapping } from "devtools-protocol/types/protocol-mapping";
+import type { Clock, DebuggerPort } from "@/application/ports";
 import { enableCaptureDomains } from "./domains";
+import { observationFrom } from "./observations";
 
 export type DebuggerApi = Pick<typeof Browser.debugger, "attach" | "detach" | "sendCommand"> & {
   onDetach: Pick<typeof Browser.debugger.onDetach, "addListener">;
+  onEvent: Pick<typeof Browser.debugger.onEvent, "addListener">;
 };
 
 export interface CdpTarget {
@@ -11,12 +14,7 @@ export interface CdpTarget {
   sessionId?: string;
 }
 
-export type CdpMethod =
-  | "Log.enable"
-  | "Network.enable"
-  | "Page.enable"
-  | "Page.getNavigationHistory"
-  | "Runtime.enable";
+export type CdpMethod = keyof ProtocolMapping.Commands;
 
 export type SendCommand = (target: CdpTarget, method: CdpMethod) => Promise<unknown>;
 
@@ -49,7 +47,11 @@ async function withTimeout<T>(command: string, limitMs: number, result: Promise<
   }
 }
 
-export function createCdpClient(api: DebuggerApi, timeoutMs = COMMAND_TIMEOUT_MS): DebuggerPort {
+export function createCdpClient(
+  api: DebuggerApi,
+  clock: Clock,
+  timeoutMs = COMMAND_TIMEOUT_MS,
+): DebuggerPort {
   const send: SendCommand = (target, method) =>
     withTimeout(method, timeoutMs, api.sendCommand(target, method));
 
@@ -96,6 +98,14 @@ export function createCdpClient(api: DebuggerApi, timeoutMs = COMMAND_TIMEOUT_MS
         if (isNotConnected(error)) return false;
         throw error;
       }
+    },
+
+    onObserved(listener) {
+      api.onEvent.addListener(({ tabId }, method, params) => {
+        if (tabId === undefined) return;
+        const observation = observationFrom(method, params, clock.now());
+        if (observation) listener({ tabId, observation });
+      });
     },
 
     onDisconnected(listener) {

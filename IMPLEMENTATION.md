@@ -203,7 +203,7 @@ La línea de tiempo muestra pasos, scripts, bugs, errores y requests fallidos. L
 
 ## 4. Arquitectura
 
-**Stack:** TypeScript estricto, React, WXT sobre Vite, `fflate` (zip), `idb` (IndexedDB), Vitest, `fake-indexeddb` (solo tests) y Playwright.
+**Stack:** TypeScript estricto, React, WXT sobre Vite, `fflate` (zip), `idb` (IndexedDB), `devtools-protocol` (solo tipos), Vitest, `fake-indexeddb` (solo tests) y Playwright.
 
 - TypeScript se fija por debajo de 6.1 mientras `typescript-eslint` no admita versiones mayores (la 8.77 exige `<6.1.0`).
 - Las versiones exactas quedan fijadas en el lockfile desde T-01.
@@ -461,6 +461,7 @@ Se aplica **antes de guardar** y se repite al exportar con las reglas vigentes. 
 - Las claves compuestas también cuentan: `newPassword` y `user[password]` se tratan como `password`. Las cortas, como `pin`, deben ser una palabra completa, para no confundirlas con `pinterest`.
 - Las claves que describen un token no se censuran: `token_type`, `expires_in`, `session_duration`.
 - En texto libre, un valor recuperable se censura solo si parece un token. Así `Invalid token: expired` se sigue leyendo.
+- En consola, `console.log("password", valor)` se guarda como `password: "[REDACTED]"`. Los dos puntos y las comillas se añaden solo cuando la etiqueta es sensible.
 - También se revisan URLs dentro de otros valores, campos de HTML y XML, y formularios multipart.
 - Si un valor cae en los dos grupos, gana el permanente.
 - La lista se puede ampliar en ajustes. Una clave nueva entra en el grupo permanente y se aplica también al exportar sesiones anteriores.
@@ -724,6 +725,8 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 
 #### T-07: Captura de consola y diálogos
 
+**Estado:** hecho el 2026-12-22
+
 **Depende de:** T-06
 
 **Qué se construye.** Conversión de los eventos de consola a texto legible, descarte de los anteriores a Start y registro de `alert`, `confirm` y `prompt` con su texto.
@@ -731,17 +734,21 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 **Archivos esperados**
 
 - `src/core/normalize/console.ts`
-- `src/core/normalize/clock.ts`
+- `src/core/normalize/remote-object.ts`
+- `src/core/normalize/dialog.ts`
+- `src/platform/cdp/observations.ts`
+- `src/application/session-controller.ts`
 - `tests/unit/normalize/console.test.ts`
+- `tests/e2e/console.spec.ts`
 
 **Resultado final.** Consola, excepciones y promesas rechazadas guardadas con hora epoch.
 
 **Criterios de aceptación**
 
-- [ ] Los objetos se muestran con su vista previa, no como `[object Object]`.
-- [ ] Los mensajes anteriores a Start no aparecen.
-- [ ] Reconectar no duplica mensajes.
-- [ ] Un `alert` queda registrado con su texto y sigue pudiéndose cerrar.
+- [x] Los objetos se muestran con su vista previa, no como `[object Object]`.
+- [x] Los mensajes anteriores a Start no aparecen.
+- [x] Reconectar no duplica mensajes.
+- [x] Un `alert` queda registrado con su texto y sigue pudiéndose cerrar.
 
 #### T-08: Captura de red
 
@@ -749,9 +756,19 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 
 **Qué se construye.** Unión de los eventos de red en `NetworkEntry`, con headers reales, redirecciones y cuerpos de hasta 1 MB.
 
+**Punto de partida**
+
+- `platform/cdp/observations.ts` traduce cada evento de Chrome a una `Observation`. La red necesita un tipo nuevo ahí y en `application/ports.ts`.
+- `EventPipeline.write` aún no acepta `NetworkEntry`. Debe asignarles `seq` con el mismo contador que los eventos y censurarlas con `redactNetworkEntry`.
+- `SessionStore.latestNetworkEntry` ya busca el último salto de un request.
+- `Network.enable` ya se envía al conectar. Falta `Network.configureDurableMessages`.
+- `CdpMethod` solo tipa el nombre del comando. Pedir cuerpos necesita también sus parámetros y su resultado, de `ProtocolMapping.Commands`.
+- Las pruebas en Chromium usan `tests/e2e/session-fixture.ts`, que da comandos a una copia de la extensión porque el panel aún no tiene botones.
+
 **Archivos esperados**
 
 - `src/core/normalize/network.ts`
+- `src/core/normalize/clock.ts`
 - `src/platform/cdp/bodies.ts`
 - `tests/unit/normalize/network.test.ts`
 
@@ -1148,6 +1165,7 @@ No se empiezan sin aprobación de Sebastián. Se detallan cuando toque.
 - **Permisos:** se elimina `activeTab` y se adelanta `unlimitedStorage`.
 - **Página de prueba:** una mini tienda propia, elegida por Sebastián frente a un panel de botones porque también sirve como demo del README.
 - **Flujo de Git:** una rama y un PR por ticket con CI, elegido por Sebastián el 2026-12-22.
+- **Tipos de CDP:** los oficiales de `devtools-protocol`, elegidos por Sebastián el 2026-12-22 frente a escribirlos a mano. ESLint impide usarlos fuera de A9.
 - **Pruebas del almacenamiento:** base simulada con `fake-indexeddb`, elegida por Sebastián el 2026-12-22.
 - **Atajo con el panel cerrado:** guarda el bug sin abrir el panel, para no alterar la captura.
 - **Herramienta de build:** WXT, elegida por Sebastián el 2026-12-22 frente a CRXJS y Vite sin plugin. Sus convenciones documentadas dejan menos espacio para improvisar la estructura. Aún no llega a 1.0, así que su versión se fija y se actualiza a propósito.
