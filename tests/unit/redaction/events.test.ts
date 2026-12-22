@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
-import type { SessionEvent } from "../../../src/core/model/events";
+import { HIDDEN_VALUE, type SessionEvent } from "../../../src/core/model/events";
 import { redactBug, redactEvent, type Redacted } from "../../../src/core/redaction/redact";
 
 const base = { id: "event", sessionId: "session", seq: 1, at: 0 };
@@ -29,11 +29,14 @@ describe("console text", () => {
 
 describe("other evidence", () => {
   it("hides a step value when its label is sensitive", () => {
-    const step = { ...base, type: "step", action: "change", selector: "#p", url: "/" } as const;
+    const step = { ...base, type: "step", action: "fill", element: "field", selector: "#p", url: "/" } as const;
     expect(clean({ ...step, label: "Contraseña", value: "x" })).toMatchObject({
       value: "[REDACTED]",
     });
     expect(clean({ ...step, label: "City", value: "Quito" })).toMatchObject({ value: "Quito" });
+    expect(clean({ ...step, label: "Password", value: HIDDEN_VALUE })).toMatchObject({
+      value: HIDDEN_VALUE,
+    });
   });
 
   it("redacts scripts and their results", () => {

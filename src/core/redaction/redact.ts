@@ -1,5 +1,5 @@
 import type { Bug, Screenshot } from "../model/bug";
-import type { SessionEvent } from "../model/events";
+import { HIDDEN_VALUE, type SessionEvent } from "../model/events";
 import type { NetworkEntry } from "../model/network";
 import type { Session } from "../model/session";
 import type { RecoverableToken } from "./markers";
@@ -34,7 +34,9 @@ function cleanEvent(event: SessionEvent, { text, url, labelled }: Scrubber): Ses
         label: text(event.label),
         selector: text(event.selector),
         url: url(event.url),
-        ...(event.value !== undefined && { value: labelled(event.label, event.value) }),
+        ...(event.value !== undefined && {
+          value: event.value === HIDDEN_VALUE ? HIDDEN_VALUE : labelled(event.label, event.value),
+        }),
       };
     case "navigation":
       return { ...event, url: url(event.url) };

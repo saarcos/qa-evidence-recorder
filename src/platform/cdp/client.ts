@@ -1,9 +1,17 @@
 import type { Browser } from "wxt/browser";
 import type { ProtocolMapping } from "devtools-protocol/types/protocol-mapping";
-import { RestrictedPageError, type Clock, type DebuggerPort } from "@/application/ports";
+import {
+  RestrictedPageError,
+  type Clock,
+  type DebuggerPort,
+  type Observation,
+  type TabObservation,
+} from "@/application/ports";
 import { readRequestBody, readResponseBody } from "./bodies";
 import { enableCaptureDomains } from "./domains";
+import { createNavigationObserver } from "./main-frame";
 import { observationsFrom } from "./observations";
+import { installRecorder } from "./recorder";
 
 export type DebuggerApi = Pick<typeof Browser.debugger, "attach" | "detach" | "sendCommand"> & {
   onDetach: Pick<typeof Browser.debugger.onDetach, "addListener">;
@@ -16,6 +24,8 @@ export interface CdpTarget {
 }
 
 type Commands = ProtocolMapping.Commands;
+type FrameNavigated = ProtocolMapping.Events["Page.frameNavigated"][0];
+type NavigatedWithinDocument = ProtocolMapping.Events["Page.navigatedWithinDocument"][0];
 
 export type SendCommand = <Method extends keyof Commands>(
   target: CdpTarget,
@@ -55,13 +65,37 @@ async function withTimeout<T>(command: string, limitMs: number, result: Promise<
   }
 }
 
-export function createCdpClient(
-  api: DebuggerApi,
-  clock: Clock,
+interface ClientDependencies {
+  api: DebuggerApi;
+  clock: Clock;
+  loadRecorder: () => Promise<string>;
+  timeoutMs?: number;
+}
+
+export function createCdpClient({
+  api,
+  clock,
+  loadRecorder,
   timeoutMs = COMMAND_TIMEOUT_MS,
-): DebuggerPort {
+}: ClientDependencies): DebuggerPort {
+  const listeners: ((observed: TabObservation) => void)[] = [];
   const send = ((target, method, params?: Record<string, unknown>) =>
     withTimeout(method, timeoutMs, api.sendCommand(target, method, params))) as SendCommand;
+  const navigation = createNavigationObserver(send);
+
+  function notify(tabId: number, observations: (Observation | null)[]): void {
+    for (const observation of observations) {
+      if (!observation) continue;
+      for (const listener of listeners) listener({ tabId, observation });
+    }
+  }
+
+  async function startCapture(tabId: number): Promise<void> {
+    const script = await loadRecorder();
+    await enableCaptureDomains(send, { tabId });
+    notify(tabId, [await navigation.start(tabId, clock.now())]);
+    await installRecorder(send, { tabId }, script);
+  }
 
   const attach = (tabId: number) =>
     withTimeout("attach", timeoutMs, api.attach({ tabId }, PROTOCOL_VERSION));
@@ -84,6 +118,22 @@ export function createCdpClient(
     }
   }
 
+  api.onEvent.addListener(({ tabId }, method, params) => {
+    if (tabId === undefined) return;
+    const now = clock.now();
+    notify(tabId, observationsFrom(method, params, now));
+    if (method === "Page.frameNavigated") {
+      notify(tabId, [navigation.loaded(tabId, params as unknown as FrameNavigated, now)]);
+    }
+    if (method === "Page.navigatedWithinDocument") {
+      void navigation
+        .movedWithinDocument(tabId, params as unknown as NavigatedWithinDocument, now)
+        .then((observation) => {
+          notify(tabId, [observation]);
+        });
+    }
+  });
+
   return {
     disconnect,
 
@@ -95,7 +145,7 @@ export function createCdpClient(
         throw error;
       }
       try {
-        await enableCaptureDomains(send, { tabId });
+        await startCapture(tabId);
       } catch (error) {
         await disconnect(tabId);
         throw error;
@@ -118,12 +168,7 @@ export function createCdpClient(
     responseBody: (tabId, request) => readResponseBody(send, { tabId }, request),
 
     onObserved(listener) {
-      api.onEvent.addListener(({ tabId }, method, params) => {
-        if (tabId === undefined) return;
-        for (const observation of observationsFrom(method, params, clock.now())) {
-          listener({ tabId, observation });
-        }
-      });
+      listeners.push(listener);
     },
 
     onDisconnected(listener) {

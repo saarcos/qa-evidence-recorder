@@ -5,7 +5,37 @@ interface BaseEvent {
   at: number;
 }
 
-export type StepAction = "click" | "change" | "submit" | "key";
+export const STEP_ACTIONS = [
+  "click",
+  "fill",
+  "select",
+  "check",
+  "uncheck",
+  "choose-file",
+  "submit",
+  "press-enter",
+  "press-escape",
+] as const;
+
+export type StepAction = (typeof STEP_ACTIONS)[number];
+
+export const STEP_ELEMENTS = [
+  "button",
+  "link",
+  "tab",
+  "menu item",
+  "option",
+  "checkbox",
+  "radio",
+  "switch",
+  "field",
+  "form",
+  "element",
+] as const;
+
+export type StepElement = (typeof STEP_ELEMENTS)[number];
+
+export const HIDDEN_VALUE = "[hidden]";
 
 export type ConsoleLevel = "debug" | "log" | "info" | "warning" | "error";
 
@@ -16,6 +46,7 @@ export type GapReason = "debugger-detached" | "tab-closed" | "worker-restarted" 
 export interface StepEvent extends BaseEvent {
   type: "step";
   action: StepAction;
+  element: StepElement;
   label: string;
   selector: string;
   value?: string;

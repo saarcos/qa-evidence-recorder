@@ -5,5 +5,5 @@ export default defineConfig({
   timeout: 30_000,
   forbidOnly: Boolean(process.env["CI"]),
   reporter: "list",
-  use: { trace: "retain-on-failure" },
+  use: { channel: "chromium", trace: "retain-on-failure" },
 });

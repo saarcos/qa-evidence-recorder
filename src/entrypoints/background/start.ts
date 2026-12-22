@@ -2,6 +2,7 @@ import { browser } from "wxt/browser";
 import { announceWrites } from "@/application/announce-writes";
 import { createEventPipeline } from "@/application/event-pipeline";
 import { createSessionController } from "@/application/session-controller";
+import { loadRecorderScript } from "@/platform/browser/recorder-script";
 import { openSidePanelOnActionClick } from "@/platform/browser/side-panel";
 import { createCdpClient } from "@/platform/cdp/client";
 import { announceSessionChange, serveRequests } from "@/platform/messaging/server";
@@ -11,7 +12,11 @@ import { createSessionStore } from "@/platform/storage/session-store";
 
 export function startBackground() {
   const clock = { now: () => Date.now() };
-  const connection = createCdpClient(browser.debugger, clock);
+  const connection = createCdpClient({
+    api: browser.debugger,
+    clock,
+    loadRecorder: loadRecorderScript,
+  });
   const store = announceWrites(createSessionStore(createDatabaseConnection()), () => {
     void announceSessionChange(browser.runtime);
   });

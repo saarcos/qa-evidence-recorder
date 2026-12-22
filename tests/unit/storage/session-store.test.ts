@@ -8,9 +8,11 @@ import { createSessionStore } from "@/platform/storage/session-store";
 import {
   bug,
   consoleEvent,
+  navigationEvent,
   networkEntry,
   screenshot,
   session,
+  stepEvent,
 } from "./samples";
 
 let store: SessionStore;
@@ -101,6 +103,25 @@ describe("counters", () => {
       requests: 0,
       failedRequests: 0,
     });
+  });
+});
+
+describe("recent actions", () => {
+  it("mixes steps and navigations in order, without the rest of the events", async () => {
+    await store.save({
+      events: [
+        navigationEvent("a", 1),
+        stepEvent("a", 2),
+        consoleEvent("a", 3),
+        stepEvent("a", 4),
+        navigationEvent("a", 5),
+        stepEvent("b", 1),
+      ],
+    });
+    const { total, latest } = await store.recentActions("a", 3);
+    expect(total).toBe(4);
+    expect(seqs(latest)).toEqual([2, 4, 5]);
+    expect(await store.recentActions("missing", 3)).toEqual({ total: 0, latest: [] });
   });
 });
 

@@ -50,6 +50,35 @@ export function consoleEvent(sessionId: string, seq: number, level: ConsoleLevel
   return redactEvent(event, options).data;
 }
 
+export function navigationEvent(sessionId: string, seq: number) {
+  const event: SessionEvent = {
+    id: `${sessionId}-event-${String(seq)}`,
+    sessionId,
+    seq,
+    at: 1_000,
+    type: "navigation",
+    url: `https://a.test/${String(seq)}`,
+    spa: false,
+  };
+  return redactEvent(event, options).data;
+}
+
+export function stepEvent(sessionId: string, seq: number) {
+  const event: SessionEvent = {
+    id: `${sessionId}-event-${String(seq)}`,
+    sessionId,
+    seq,
+    at: 1_000,
+    type: "step",
+    action: "click",
+    element: "button",
+    label: `Button ${String(seq)}`,
+    selector: "button",
+    url: "https://a.test/",
+  };
+  return redactEvent(event, options).data;
+}
+
 export function networkEntry(
   sessionId: string,
   seq: number,

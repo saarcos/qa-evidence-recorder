@@ -34,7 +34,10 @@ Se usa panel lateral y no popup porque el popup se cierra al hacer clic en la p�
 4. Navigate to /orders/8841
 ```
 
-- Nombre del elemento, en este orden: `aria-label`, `<label>` asociado, texto visible, `placeholder`, `data-testid`, selector CSS corto.
+- Nombre del elemento, en este orden: `aria-label` o `aria-labelledby`, `<label>` asociado, texto visible o de su imagen, `placeholder`, `data-testid`, selector CSS corto.
+- Un gesto produce un paso. El envío de un formulario solo aparece si no lo explica un clic o un Enter anterior.
+- El primer paso es la página que estaba abierta al pulsar Start.
+- El panel muestra los últimos cinco pasos mientras se graba.
 - Se guarda también el selector, para poder reproducir.
 - En los campos se registra el valor final, no cada tecla.
 - Nunca se guarda el valor de campos `password`, de tarjeta o de código de un solo uso. Se escribe `[hidden]`.
@@ -386,7 +389,7 @@ interface BaseEvent {
 }
 
 type SessionEvent =
-  | (BaseEvent & { type: "step"; action: StepAction; label: string; selector: string; value?: string; url: string })
+  | (BaseEvent & { type: "step"; action: StepAction; element: StepElement; label: string; selector: string; value?: string; url: string })
   | (BaseEvent & { type: "navigation"; url: string; spa: boolean })
   | (BaseEvent & { type: "console"; level: ConsoleLevel; text: string; stack?: string })
   | (BaseEvent & { type: "dialog"; kind: "alert" | "confirm" | "prompt" | "beforeunload"; message: string; accepted?: boolean; url: string })
@@ -467,7 +470,7 @@ Se aplica **antes de guardar** y se repite al exportar con las reglas vigentes. 
 - La lista se puede ampliar en ajustes. Una clave nueva entra en el grupo permanente y se aplica también al exportar sesiones anteriores.
 - El array `cookies` del HAR se censura igual que el header.
 - Un cuerpo que dice ser JSON y no se puede interpretar se trata como texto libre, con búsqueda de pares clave y valor.
-- El recorder nunca envía el valor de campos `password`, de tarjeta o de código de un solo uso.
+- El recorder nunca envía el valor de campos `password`, de tarjeta o de código de un solo uso. Los reconoce por su tipo, por `autocomplete` y por su nombre visible o interno, en inglés y español. Un campo que fue `password` sigue oculto aunque la página lo muestre como texto.
 
 ### 5.2 Tokens en memoria
 
@@ -523,6 +526,11 @@ Pruebas con extensiones mínimas en Chrome for Testing 159 sobre Linux. F12 tamb
 | `storage.session` por encima de 10 MB | La escritura falla y no guarda nada de ese lote |
 | Cuerpo de respuesta con un `alert` abierto | No responde hasta cerrarlo. Con `Network.configureDurableMessages` responde al instante |
 | Formularios con archivos y cuerpos `Blob` | No vienen en `requestWillBeSent`. `Network.getRequestPostData` los devuelve, a veces en base64, y se pierden al navegar |
+| Reconectar sin recargar la página | El recorder anterior sigue vivo. Si el binding se llama igual, cada paso llega dos veces. Por eso cada conexión usa un nombre nuevo |
+| Enter en un formulario | Chrome emite además un clic en el botón de envío, con `detail` 0, y el envío |
+| Avisos por el binding en `pagehide` | No llegan. En `beforeunload` sí |
+| Iframes de otro dominio | `Target.setAutoAttach` con el filtro `iframe` avisa de los que ya existen y de los nuevos |
+| `Page.navigatedWithinDocument` | Llega también para los iframes del mismo sitio y no dice cuál es el marco principal. Hay que compararlo con `Page.getFrameTree` |
 | `returnByValue` con `window` | Falla. Necesita descripción de texto como alternativa |
 
 ### 6.2 Trampas técnicas
@@ -863,21 +871,31 @@ Al terminar esta fase la extensión ya es usable.
 **Archivos esperados**
 
 - `src/entrypoints/recorder.ts`
+- `src/recorder/observe-steps.ts`
 - `src/recorder/describe-element.ts`
+- `src/recorder/fields.ts`
 - `src/recorder/selector.ts`
 - `src/recorder/sensitive-field.ts`
 - `src/core/normalize/step.ts`
-- `tests/unit/recorder/`
+- `src/core/normalize/navigation.ts`
+- `src/core/report/action-text.ts`
+- `src/platform/cdp/recorder.ts`
+- `src/platform/cdp/main-frame.ts`
+- `src/ui/session/RecentSteps.tsx`
+- `tests/e2e/recorder.spec.ts`
+- `tests/e2e/steps.spec.ts`
+
+El recorder se prueba en Chromium y no con un DOM simulado: así no hace falta otra dependencia y los eventos son los reales.
 
 **Resultado final.** Pasos legibles, como `Click button "Pay now"`.
 
 **Criterios de aceptación**
 
-- [ ] Usa el orden de nombres de 2.1.
-- [ ] Guarda el valor final del campo, no cada tecla.
-- [ ] Los campos sensibles salen como `[hidden]` y su valor no llega al service worker.
-- [ ] Funciona dentro de shadow DOM.
-- [ ] Si la página tiene iframes de otro dominio, el panel lo advierte.
+- [x] Usa el orden de nombres de 2.1.
+- [x] Guarda el valor final del campo, no cada tecla.
+- [x] Los campos sensibles salen como `[hidden]` y su valor no llega al service worker.
+- [x] Funciona dentro de shadow DOM.
+- [x] Si la página tiene iframes de otro dominio, el panel lo advierte.
 
 #### T-12: Entorno y build
 
@@ -948,6 +966,29 @@ Al terminar esta fase la extensión ya es usable.
 - [ ] Lo borrado no aparece en el zip.
 - [ ] Borrar una sesión pide confirmación.
 - [ ] Un bug sin título se completa o se borra antes de exportar.
+
+#### T-25: Rediseño del panel
+
+**Depende de:** T-14
+
+**Qué se construye.** Un diseño propio para el panel: jerarquía, tipografía, color, espaciado e íconos, aplicado a todas las pantallas que existen después de T-14. Lo pidió Sebastián el 2026-12-22. Se hace en este punto para diseñar de una vez grabación, bugs, revisión y exportación. Antes de programar se le presentan varias propuestas visuales con pros y contras.
+
+**Archivos esperados**
+
+- `src/ui/app.css`
+- `src/ui/theme.css`
+- `src/ui/components/`
+- Las pantallas de `src/ui/`, solo en su marcado y estilos
+
+**Resultado final.** Un panel que se ve como un producto terminado y se entiende de un vistazo mientras se prueba.
+
+**Criterios de aceptación**
+
+- [ ] Sebastián eligió una de las propuestas.
+- [ ] El estado de la grabación se distingue sin leer y sin depender solo del color.
+- [ ] Se ve bien en claro, en oscuro y con el panel en su ancho mínimo.
+- [ ] El contraste cumple WCAG AA y todo se puede usar con el teclado.
+- [ ] No cambia el comportamiento, y los tests del panel siguen pasando.
 
 #### T-15: Línea de tiempo y reporte
 
@@ -1193,6 +1234,9 @@ No se empiezan sin aprobación de Sebastián. Se detallan cuando toque.
 - **Validación de mensajes:** a mano en `contract.ts`, sin librería, porque son pocos.
 - **Contadores:** errores de consola y requests fallidos, junto a los totales. Se cuentan con índices de IndexedDB, sin leer los cuerpos. Un request cuenta como fallido si no termina o si responde con 400 o más.
 
+- **Pasos en el panel:** los últimos cinco, aprobado por Sebastián el 2026-12-22. Permite comprobar al momento que se graba bien. Editarlos y borrarlos llega en T-14.
+- **Texto de los pasos:** se guarda la acción con sus datos y la frase se genera al mostrarla, así cambiar la redacción no afecta a las sesiones guardadas.
+- **Rediseño del panel:** ticket T-25, después de T-14 y antes de T-15.
 - **Zip:** `fflate`, elegida por Sebastián el 2026-12-22 frente a `client-zip`, que no comprime, y a escribir el formato a mano. Se usa la versión síncrona, porque la asíncrona crea workers desde `blob:` y la política de la extensión los bloquea.
 - **Qué sesión se exporta:** la última y ya detenida. Elegir otra llega con la lista de T-14.
 - **Datos que el HAR no tiene:** la versión de HTTP sale como `unknown` y los tamaños transferidos como `-1`, porque no se registran.

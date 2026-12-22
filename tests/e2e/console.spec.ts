@@ -9,6 +9,9 @@ test("captures console, errors and dialogs from start", async ({ recorder, shop 
   if (!started.ok) throw new Error(JSON.stringify(started.error));
   const { id } = started.session;
 
+  const evidence = async () =>
+    (await recorder.events(id)).filter(({ type }) => type !== "step" && type !== "navigation");
+
   await page.evaluate(() => {
     console.log("Cart", { items: ["lamp", "mug"], total: 51, owner: { name: "Ana" } });
     console.log("password", "not on disk");
@@ -20,9 +23,9 @@ test("captures console, errors and dialogs from start", async ({ recorder, shop 
   await page.getByRole("button", { name: "Pay now" }).click();
 
   await expect
-    .poll(async () => (await recorder.events(id)).length, { timeout: 5_000 })
+    .poll(async () => (await evidence()).length, { timeout: 5_000 })
     .toBeGreaterThanOrEqual(6);
-  const events = await recorder.events(id);
+  const events = await evidence();
   expect(events).toMatchObject([
     { level: "log", text: "Cart {items: Array(2), total: 51, owner: {…}}" },
     { level: "log", text: 'password: "[REDACTED]"' },

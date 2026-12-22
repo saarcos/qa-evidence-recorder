@@ -1,6 +1,6 @@
 import type { Bug, Screenshot } from "@/core/model/bug";
 import type { EventDraft } from "@/core/model/draft";
-import type { GapReason, SessionEvent } from "@/core/model/events";
+import type { GapReason, NavigationEvent, SessionEvent, StepEvent } from "@/core/model/events";
 import type { CapturedBody, NetworkEntry } from "@/core/model/network";
 import type { NetworkSignal } from "@/core/model/network-signal";
 import type { Session, UncapturedChannel } from "@/core/model/session";
@@ -22,6 +22,13 @@ export interface SessionCounters {
   failedRequests: number;
 }
 
+export type TesterAction = StepEvent | NavigationEvent;
+
+export interface RecentActions {
+  total: number;
+  latest: TesterAction[];
+}
+
 export interface SessionStore {
   save: (batch: EvidenceBatch) => Promise<void>;
   deleteSession: (sessionId: string) => Promise<void>;
@@ -34,6 +41,7 @@ export interface SessionStore {
   screenshots: (sessionId: string) => Promise<Screenshot[]>;
   lastSeq: (sessionId: string) => Promise<number>;
   counters: (sessionId: string) => Promise<SessionCounters>;
+  recentActions: (sessionId: string, limit: number) => Promise<RecentActions>;
 }
 
 export interface VaultWriteResult {
