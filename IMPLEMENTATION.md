@@ -601,6 +601,8 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 
 #### T-03: Modelo y máquina de estados
 
+**Estado:** hecho el 2026-12-22
+
 **Depende de:** T-01
 
 **Qué se construye.** Tipos de 4.8 y la función pura `transition` con los estados de 4.6.
@@ -611,14 +613,15 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 - `src/core/model/events.ts`
 - `src/core/model/network.ts`
 - `src/core/model/bug.ts`
+- `src/core/model/environment.ts`
 - `tests/unit/model/session.test.ts`
 
 **Resultado final.** Vocabulario único del proyecto. Las transiciones inválidas devuelven un error con tipo.
 
 **Criterios de aceptación**
 
-- [ ] Cada transición válida e inválida tiene un test.
-- [ ] `core/model` no importa nada de otras capas.
+- [x] Cada transición válida e inválida tiene un test.
+- [x] `core/model` no importa nada de otras capas.
 
 #### T-04: Censura
 
@@ -830,7 +833,6 @@ Al terminar esta fase la extensión ya es usable.
 **Archivos esperados**
 
 - `src/platform/cdp/environment.ts`
-- `src/core/model/environment.ts`
 - `src/platform/browser/settings.ts`
 - `src/ui/settings/BuildRules.tsx`
 - `tests/unit/environment.test.ts`
