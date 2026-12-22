@@ -75,6 +75,10 @@ function shopRoutes(partnerUrl: string): Record<string, Handler> {
       response.writeHead(302, { location: "/orders/8841" });
       response.end();
     },
+    "GET /api/order-updates": (_request, response) => {
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.write("data: shipped\n\n");
+    },
     "POST /api/pay-later": (_request, response) => {
       sendJson(response, 200, { approvalUrl: `${partnerUrl}/approve` });
     },

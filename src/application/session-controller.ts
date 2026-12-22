@@ -5,9 +5,11 @@ import {
   type Session,
   type SessionSignal,
   type SessionStatus,
+  type UncapturedChannel,
 } from "@/core/model/session";
 import { deleteSession } from "./delete-session";
 import type { EventPipeline, EvidenceWrite } from "./event-pipeline";
+import { createNetworkRecorder } from "./network-recorder";
 import type {
   Clock,
   DebuggerPort,
@@ -52,6 +54,7 @@ export function createSessionController({
   clock,
 }: ControllerDependencies): SessionController {
   const inOrder = createSerialQueue();
+  const network = createNetworkRecorder({ connection, store, pipeline });
 
   let cached: Session | null = null;
   let replayedUntil = 0;
@@ -87,6 +90,11 @@ export function createSessionController({
     if (!next.ok) return;
     const tabId = reason === "tab-closed" ? null : session.tabId;
     await save({ ...next.session, tabId }, { drafts: [{ type: "gap", at: clock.now(), reason }] });
+  }
+
+  async function noteUncapturedChannel(session: Session, channel: UncapturedChannel) {
+    if (session.uncapturedChannels.includes(channel)) return;
+    await save({ ...session, uncapturedChannels: [...session.uncapturedChannels, channel] });
   }
 
   async function closeDialog(sessionId: string, accepted: boolean): Promise<void> {
@@ -138,6 +146,7 @@ export function createSessionController({
         if (!stopped.ok) return stopped;
         const ended = { ...stopped.session, endedAt: clock.now() };
         await save(ended);
+        await network.forget();
         if (session.status === "recording" && session.tabId !== null) {
           await connection.disconnect(session.tabId);
         }
@@ -181,13 +190,24 @@ export function createSessionController({
         const session = await activeSession();
         if (session?.status !== "recording" || session.tabId !== tabId) return null;
         if (observation.type === "event" && observation.draft.at <= replayedUntil) return null;
+        if (observation.type === "uncaptured-channel") {
+          await noteUncapturedChannel(session, observation.channel);
+        }
         return session.id;
       });
       if (sessionId === null) return;
-      if (observation.type === "event") {
-        await pipeline.write(sessionId, { drafts: [observation.draft] });
-      } else {
-        await closeDialog(sessionId, observation.accepted);
+      switch (observation.type) {
+        case "event":
+          await pipeline.write(sessionId, { drafts: [observation.draft] });
+          return;
+        case "dialog-closed":
+          await closeDialog(sessionId, observation.accepted);
+          return;
+        case "network":
+          await network.record({ sessionId, tabId }, observation.signal);
+          return;
+        case "uncaptured-channel":
+          return;
       }
     },
 

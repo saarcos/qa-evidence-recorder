@@ -1,8 +1,9 @@
 import type { Bug, Screenshot } from "@/core/model/bug";
 import type { EventDraft } from "@/core/model/draft";
 import type { GapReason, SessionEvent } from "@/core/model/events";
-import type { NetworkEntry } from "@/core/model/network";
-import type { Session } from "@/core/model/session";
+import type { CapturedBody, NetworkEntry } from "@/core/model/network";
+import type { NetworkSignal } from "@/core/model/network-signal";
+import type { Session, UncapturedChannel } from "@/core/model/session";
 import type { RecoverableToken } from "@/core/redaction/markers";
 import type { Redacted } from "@/core/redaction/redact";
 
@@ -44,17 +45,26 @@ export interface Disconnection {
 
 export type Observation =
   | { type: "event"; draft: EventDraft }
-  | { type: "dialog-closed"; accepted: boolean };
+  | { type: "dialog-closed"; accepted: boolean }
+  | { type: "network"; signal: NetworkSignal }
+  | { type: "uncaptured-channel"; channel: UncapturedChannel };
 
 export interface TabObservation {
   tabId: number;
   observation: Observation;
 }
 
+export interface BodyRequest {
+  requestId: string;
+  mimeType: string;
+}
+
 export interface DebuggerPort {
   connect: (tabId: number) => Promise<void>;
   disconnect: (tabId: number) => Promise<void>;
   isConnected: (tabId: number) => Promise<boolean>;
+  requestBody: (tabId: number, request: BodyRequest) => Promise<CapturedBody>;
+  responseBody: (tabId: number, request: BodyRequest) => Promise<CapturedBody>;
   onDisconnected: (listener: (disconnection: Disconnection) => void) => void;
   onObserved: (listener: (observed: TabObservation) => void) => void;
 }

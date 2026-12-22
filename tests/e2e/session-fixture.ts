@@ -7,6 +7,7 @@ import { build } from "vite";
 import type { browser } from "wxt/browser";
 import type { SessionResult } from "@/application/session-controller";
 import type { SessionEvent } from "@/core/model/events";
+import type { NetworkEntry } from "@/core/model/network";
 import type { Session } from "@/core/model/session";
 import type { HarnessRequest } from "../fixtures/session-harness/background.ts";
 import { EXTENSION_PATH, test as base } from "./extension-fixture.ts";
@@ -23,6 +24,8 @@ export interface Recorder {
   log: (sessionId: string, texts: string[]) => Promise<void>;
   sessions: () => Promise<Session[]>;
   events: (sessionId: string) => Promise<SessionEvent[]>;
+  network: (sessionId: string) => Promise<NetworkEntry[]>;
+  stored: () => Promise<{ disk: string; memory: string }>;
   openTab: (url: string) => Promise<{ page: Page; tabId: number }>;
   workerId: () => Promise<string>;
   killWorker: () => Promise<void>;
@@ -83,6 +86,31 @@ export const test = base.extend<{ recorder: Recorder }, { harnessPath: string }>
       },
       sessions: () => request({ type: "sessions" }),
       events: (sessionId) => request({ type: "events", sessionId }),
+      network: (sessionId) => request({ type: "network", sessionId }),
+      stored: () =>
+        control.evaluate(async () => {
+          const settled = <T>(pending: IDBRequest<T>) =>
+            new Promise<T>((resolve, reject) => {
+              pending.onsuccess = () => {
+                resolve(pending.result);
+              };
+              pending.onerror = () => {
+                reject(new Error(pending.error?.message));
+              };
+            });
+          const records: unknown[] = [];
+          for (const { name } of await indexedDB.databases()) {
+            const database = await settled(indexedDB.open(name ?? ""));
+            for (const store of database.objectStoreNames) {
+              records.push(await settled(database.transaction(store).objectStore(store).getAll()));
+            }
+            database.close();
+          }
+          return {
+            disk: JSON.stringify(records),
+            memory: JSON.stringify(await chrome.storage.session.get(null)),
+          };
+        }),
       workerId: () => request({ type: "worker-id" }),
       async openTab(url) {
         const page = await context.newPage();

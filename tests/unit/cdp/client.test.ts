@@ -34,10 +34,21 @@ describe("connecting", () => {
     await createCdpClient(api, clock).connect(1);
     expect(sendCommand.mock.calls.map(([, method]) => method).sort()).toEqual([
       "Log.enable",
+      "Network.configureDurableMessages",
       "Network.enable",
       "Page.enable",
       "Runtime.enable",
     ]);
+  });
+
+  it("connects when Chrome cannot keep bodies after a navigation", async () => {
+    const { api, sendCommand } = fakeApi();
+    sendCommand.mockImplementation((_target, method) =>
+      method === "Network.configureDurableMessages"
+        ? Promise.reject(new Error("wasn't found"))
+        : Promise.resolve({}),
+    );
+    await expect(createCdpClient(api, clock).connect(1)).resolves.toBeUndefined();
   });
 
   it("replaces a connection left by a previous attempt", async () => {
@@ -92,6 +103,28 @@ describe("checking the connection", () => {
     expect(await client.isConnected(1)).toBe(true);
     sendCommand.mockRejectedValueOnce(new Error("Debugger is not attached to the tab with id: 1."));
     expect(await client.isConnected(1)).toBe(false);
+  });
+});
+
+describe("reading bodies", () => {
+  const request = { requestId: "1", mimeType: "application/json" };
+
+  it("returns the text of a response", async () => {
+    const { api, sendCommand } = fakeApi();
+    sendCommand.mockResolvedValueOnce({ body: '{"ok":true}', base64Encoded: false });
+    expect(await createCdpClient(api, clock).responseBody(1, request)).toMatchObject({
+      kind: "text",
+      text: '{"ok":true}',
+    });
+  });
+
+  it("marks a body that Chrome no longer has as unavailable", async () => {
+    const { api, sendCommand } = fakeApi();
+    sendCommand.mockRejectedValue(new Error("No resource with given identifier found"));
+    const client = createCdpClient(api, clock);
+    const unavailable = { kind: "omitted", reason: "unavailable" };
+    expect(await client.responseBody(1, request)).toMatchObject(unavailable);
+    expect(await client.requestBody(1, request)).toMatchObject(unavailable);
   });
 });
 

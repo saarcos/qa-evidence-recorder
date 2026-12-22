@@ -23,6 +23,9 @@ function memoryVault(): SecretVault {
   };
 }
 
+const unavailableBody: DebuggerPort["responseBody"] = (_tabId, { mimeType }) =>
+  Promise.resolve({ kind: "omitted", mimeType, reason: "unavailable" });
+
 function fakeConnection() {
   const connected = new Set<number>();
   return {
@@ -36,6 +39,8 @@ function fakeConnection() {
       return Promise.resolve();
     }),
     isConnected: (tabId: number) => Promise.resolve(connected.has(tabId)),
+    requestBody: vi.fn<DebuggerPort["requestBody"]>(unavailableBody),
+    responseBody: vi.fn<DebuggerPort["responseBody"]>(unavailableBody),
     onDisconnected: () => undefined,
     onObserved: () => undefined,
   };
