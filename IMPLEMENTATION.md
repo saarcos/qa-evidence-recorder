@@ -495,7 +495,7 @@ El README y la pantalla de exportación los advierten:
 - No detecta un secreto enviado con una clave desconocida.
 - No detecta un token opaco que la página imprime en la consola sin nombre, salvo que sea un JWT o vaya tras `Bearer`.
 - No cubre las capturas.
-- No revisa el contenido de un archivo subido en un formulario, que se guarda como parte del cuerpo si no pasa de 1 MB.
+- Un archivo subido en un formulario se guarda como parte del cuerpo si el envío no pasa de 1 MB. Su contenido solo pasa por las reglas de texto libre.
 
 ## 6. Comportamiento de Chrome
 
