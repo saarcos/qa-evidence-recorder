@@ -113,7 +113,7 @@ export function createScrubber(options: RedactionOptions, nesting = 0): Scrubber
     if (isMarker(value)) return value;
     const [, scheme, gap, credential] = AUTH_SCHEME.exec(value) ?? [];
     if (scheme?.toLowerCase() === "basic") return `${scheme}${gap ?? ""}${PERMANENT_MARKER}`;
-    if (hiddenSensitivity(credential ?? value) === "permanent") return PERMANENT_MARKER;
+    if (hiddenSensitivity(decode(credential ?? value)) === "permanent") return PERMANENT_MARKER;
     if (scheme === undefined || gap === undefined || credential === undefined) {
       return textMarker(idFor(value));
     }

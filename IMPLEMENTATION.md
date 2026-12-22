@@ -821,6 +821,8 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 
 #### T-10: HAR y exportación base
 
+**Estado:** hecho el 2026-12-22
+
 **Depende de:** T-07, T-08, T-09
 
 **Qué se construye.** Generador HAR 1.2, zip con `session.json`, `console.json` y el HAR, y la elección entre HAR censurado y HAR con tokens reales.
@@ -828,23 +830,25 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 **Archivos esperados**
 
 - `src/core/har/har.ts`
+- `src/core/har/cookies.ts`
 - `src/application/export-session.ts`
 - `src/platform/browser/download.ts`
 - `src/ui/export/`
 - `tests/unit/har/`
+- `tests/unit/application/export-session.test.ts`
 - `tests/e2e/export.spec.ts`
 
 **Resultado final.** Primer zip descargable.
 
 **Criterios de aceptación**
 
-- [ ] DevTools importa el HAR sin errores.
-- [ ] Con la opción por defecto, un test busca secretos conocidos en todos los archivos del zip y no encuentra ninguno.
-- [ ] Con tokens reales, el test los encuentra solo en `network.UNREDACTED.har`, y las contraseñas en ninguno.
-- [ ] La opción con tokens reales pide confirmación y vuelve a estar apagada en la siguiente exportación.
-- [ ] Tras cerrar y abrir Chrome, la opción sale desactivada con el motivo.
-- [ ] La exportación aplica las claves agregadas después de grabar.
-- [ ] La pantalla advierte los límites de la censura.
+- [x] DevTools importa el HAR sin errores.
+- [x] Con la opción por defecto, un test busca secretos conocidos en todos los archivos del zip y no encuentra ninguno.
+- [x] Con tokens reales, el test los encuentra solo en `network.UNREDACTED.har`, y las contraseñas en ninguno.
+- [x] La opción con tokens reales pide confirmación y vuelve a estar apagada en la siguiente exportación.
+- [x] Tras cerrar y abrir Chrome, la opción sale desactivada con el motivo.
+- [x] La exportación aplica las claves agregadas después de grabar. La pantalla para agregarlas queda en T-12.
+- [x] La pantalla advierte los límites de la censura.
 
 ### Fase 2: pasos, bugs y reporte
 
@@ -879,13 +883,14 @@ Al terminar esta fase la extensión ya es usable.
 
 **Depende de:** T-09
 
-**Qué se construye.** Lectura del entorno y detección de build en el orden de 2.1. El endpoint configurado se consulta desde la página y solo en su mismo origen.
+**Qué se construye.** Lectura del entorno y detección de build en el orden de 2.1. El endpoint configurado se consulta desde la página y solo en su mismo origen. También la pantalla para agregar claves a la censura (5.1).
 
 **Archivos esperados**
 
 - `src/platform/cdp/environment.ts`
 - `src/platform/browser/settings.ts`
 - `src/ui/settings/BuildRules.tsx`
+- `src/ui/settings/RedactionKeys.tsx`
 - `tests/unit/environment.test.ts`
 
 **Resultado final.** Cada sesión indica dónde se probó y qué versión.
@@ -895,6 +900,7 @@ Al terminar esta fase la extensión ya es usable.
 - [ ] El viewport se mide después de conectar.
 - [ ] Sin dato, se muestra `Not detected`.
 - [ ] El valor manual se recuerda por dominio.
+- [ ] Una clave agregada en ajustes se aplica al grabar y al exportar sesiones anteriores.
 
 #### T-13: Marcar bug y capturar
 
@@ -918,6 +924,7 @@ Al terminar esta fase la extensión ya es usable.
 - [ ] Si la captura falla, el bug se guarda igual y lo indica.
 - [ ] Se pueden tomar capturas sueltas.
 - [ ] Con un `alert` abierto, el bug guarda el texto del diálogo y la captura se toma al cerrarlo.
+- [ ] La pantalla de exportación avisa que la censura no cubre las capturas.
 
 #### T-14: Revisión de la sesión
 
@@ -1185,6 +1192,10 @@ No se empiezan sin aprobación de Sebastián. Se detallan cuando toque.
 - **Apertura del panel:** pide `sync` antes de leer, para despertar al service worker y esperar a `recover()`. Sin eso, tras reiniciar Chrome se vería como activa una sesión ya cortada.
 - **Validación de mensajes:** a mano en `contract.ts`, sin librería, porque son pocos.
 - **Contadores:** errores de consola y requests fallidos, junto a los totales. Se cuentan con índices de IndexedDB, sin leer los cuerpos. Un request cuenta como fallido si no termina o si responde con 400 o más.
+
+- **Zip:** `fflate`, elegida por Sebastián el 2026-12-22 frente a `client-zip`, que no comprime, y a escribir el formato a mano. Se usa la versión síncrona, porque la asíncrona crea workers desde `blob:` y la política de la extensión los bloquea.
+- **Qué sesión se exporta:** la última y ya detenida. Elegir otra llega con la lista de T-14.
+- **Datos que el HAR no tiene:** la versión de HTTP sale como `unknown` y los tamaños transferidos como `-1`, porque no se registran.
 
 ### 9.2 Pendientes de Sebastián
 

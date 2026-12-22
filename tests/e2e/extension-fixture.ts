@@ -15,6 +15,12 @@ interface SharedFixtures {
   shop: ShopFixture;
 }
 
+export const launchWithExtension = (extensionPath: string, profile = "") =>
+  chromium.launchPersistentContext(profile, {
+    channel: "chromium",
+    args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
+  });
+
 export const test = base.extend<ExtensionFixtures, SharedFixtures>({
   shop: [
     async ({}, use) => {
@@ -28,10 +34,7 @@ export const test = base.extend<ExtensionFixtures, SharedFixtures>({
     await use(EXTENSION_PATH);
   },
   context: async ({ extensionPath }, use) => {
-    const context = await chromium.launchPersistentContext("", {
-      channel: "chromium",
-      args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
-    });
+    const context = await launchWithExtension(extensionPath);
     await use(context);
     await context.close();
   },

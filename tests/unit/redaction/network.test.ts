@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CapturedBody, Header, NetworkEntry } from "../../../src/core/model/network";
 import { redactNetworkEntry } from "../../../src/core/redaction/redact";
-import { restoreNetworkEntry } from "../../../src/core/redaction/restore";
+import { restorableTokens, restoreNetworkEntry } from "../../../src/core/redaction/restore";
 
 const JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl";
 const BASIC = btoa("tester:hunter2-basic");
@@ -81,7 +81,10 @@ describe("urls", () => {
       "https://a.test/?next=[REDACTED:t1]",
     ],
     ["https://a.test/login;jsessionid=x?a=1", "https://a.test/login;jsessionid=[REDACTED:t1]?a=1"],
-    ["https://a.test/?u=https%253A%252F%252Fb%252F%253Fpassword%253Dx", "https://a.test/?u=[REDACTED]"],
+    [
+      "https://a.test/?u=https%253A%252F%252Fb%252F%253Fpassword%253Dx",
+      "https://a.test/?u=[REDACTED]",
+    ],
     ["https://a.test/?data=%7B%22password%22%3A%22x%22%7D", "https://a.test/?data=[REDACTED]"],
   ])("%s", (url, expected) => {
     expect(urlAfter(url)).toBe(expected);
@@ -111,7 +114,7 @@ describe("bodies", () => {
     ['{"user":"ana","password":"hunter2","no', "hunter2"],
     ['{"password":"hunter2', "hunter2"],
     ['{"password":"hun\\"ter2","x":', "ter2"],
-    [")]}',\n{\"password\":\"hunter2\"}", "hunter2"],
+    [')]}\',\n{"password":"hunter2"}', "hunter2"],
     ["{'password': 'hunter2'}", "hunter2"],
     ["{password: hunter2}", "hunter2"],
     ['{password: {value: "hunter2"}, a:', "hunter2"],
@@ -209,6 +212,27 @@ describe("whole entries", () => {
     );
   });
 
+  it("never keeps a password hidden inside an encoded cookie", () => {
+    const { entry, newTokens } = redact(
+      entryWith({
+        headers: [{ name: "Cookie", value: "prefs=%7B%22password%22%3A%22hunter2%22%7D; a=x%2By" }],
+      }),
+    );
+    expect(entry.request.headers[0]?.value).toBe("prefs=[REDACTED]; a=[REDACTED:t1]");
+    expect(newTokens).toEqual([{ id: "t1", value: "x%2By" }]);
+  });
+
+  it("does not restore a token that a key added later makes permanent", () => {
+    const { entry, newTokens } = redact(
+      entryWith({ headers: [{ name: "Cookie", value: "a=%7B%22dni%22%3A%22900%22%7D; b=2" }] }),
+    );
+    const tokens = restorableTokens(newTokens, ["dni"]);
+    expect(restoreNetworkEntry(entry, tokens)).toMatchObject({
+      entry: { request: { headers: [{ value: "a=[REDACTED]; b=2" }] } },
+      missingTokenIds: [],
+    });
+  });
+
   it("survives deeply nested input", () => {
     expect(urlAfter(`${"https://a.test/?u=".repeat(3_000)}?password=hunter2`)).not.toContain(
       "hunter2",
@@ -217,7 +241,12 @@ describe("whole entries", () => {
   });
 
   it("handles a large body quickly", () => {
-    const rows = Array.from({ length: 12_000 }, (_, id) => ({ id, name: `Row ${String(id)}`, token: `tok-${String(id)}`, note: "a b c" }));
+    const rows = Array.from({ length: 12_000 }, (_, id) => ({
+      id,
+      name: `Row ${String(id)}`,
+      token: `tok-${String(id)}`,
+      note: "a b c",
+    }));
     const started = performance.now();
     bodyAfter(JSON.stringify(rows));
     bodyAfter("x".repeat(1_000_000));
