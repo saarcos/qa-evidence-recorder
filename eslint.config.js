@@ -1,0 +1,98 @@
+import eslint from "@eslint/js";
+import { defineConfig, globalIgnores } from "eslint/config";
+import reactHooks from "eslint-plugin-react-hooks";
+import tseslint from "typescript-eslint";
+
+const FROM_ANOTHER_LAYER = "^(@/|~/|(\\.\\./)+)";
+
+const outside = (allowed, forbiddenPaths) => ({
+  regex: `${FROM_ANOTHER_LAYER}(${forbiddenPaths.join("|")})(?=/|$)`,
+  message: `This layer may only import: ${allowed}. See IMPLEMENTATION.md 4.2.`,
+});
+
+const EXTENSION_APIS = {
+  regex: "^wxt/(browser|testing)",
+  message: "Extension APIs belong in platform. See IMPLEMENTATION.md 4.2.",
+};
+
+const EXTENSION_GLOBALS = ["chrome", "browser", "indexedDB"];
+const DOM_GLOBALS = ["window", "document", "navigator", "localStorage", "sessionStorage"];
+
+const layer = (name, patterns, globals) => ({
+  files: [`src/${name}/**/*.{ts,tsx}`],
+  rules: {
+    "no-restricted-imports": ["error", { patterns }],
+    "no-restricted-globals": ["error", ...globals],
+  },
+});
+
+export default defineConfig(
+  globalIgnores([".output/", ".wxt/", "coverage/"]),
+  eslint.configs.recommended,
+  tseslint.configs.strictTypeChecked,
+  {
+    languageOptions: {
+      parserOptions: {
+        projectService: { allowDefaultProject: ["eslint.config.js"] },
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    linterOptions: { noInlineConfig: true },
+    rules: {
+      "no-warning-comments": [
+        "error",
+        { terms: ["todo", "fixme", "hack", "xxx", "eslint-disable"], location: "anywhere" },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        { selector: "ImportExpression", message: "Use static imports so layer rules apply." },
+      ],
+      "@typescript-eslint/ban-ts-comment": [
+        "error",
+        { "ts-ignore": true, "ts-expect-error": true, "ts-nocheck": true },
+      ],
+      "@typescript-eslint/consistent-type-imports": "error",
+      "@typescript-eslint/switch-exhaustiveness-check": "error",
+    },
+  },
+  { files: ["**/*.js"], extends: [tseslint.configs.disableTypeChecked] },
+  { files: ["src/**/*.tsx"], extends: [reactHooks.configs.flat.recommended] },
+  layer(
+    "core",
+    [
+      outside("nothing", ["application", "platform", "recorder", "ui", "entrypoints"]),
+      EXTENSION_APIS,
+    ],
+    [...EXTENSION_GLOBALS, ...DOM_GLOBALS, "fetch"],
+  ),
+  layer(
+    "application",
+    [outside("core", ["platform", "recorder", "ui", "entrypoints"]), EXTENSION_APIS],
+    [...EXTENSION_GLOBALS, ...DOM_GLOBALS],
+  ),
+  layer(
+    "platform",
+    [
+      outside("core, application/ports", [
+        "recorder",
+        "ui",
+        "entrypoints",
+        "application(?!/ports$)",
+      ]),
+    ],
+    ["localStorage"],
+  ),
+  layer(
+    "recorder",
+    [
+      outside("core/model", ["application", "platform", "ui", "entrypoints", "core(?!/model/)"]),
+      EXTENSION_APIS,
+    ],
+    EXTENSION_GLOBALS,
+  ),
+  layer(
+    "ui",
+    [outside("core, application", ["platform", "recorder", "entrypoints"]), EXTENSION_APIS],
+    EXTENSION_GLOBALS,
+  ),
+);

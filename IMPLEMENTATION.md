@@ -1,0 +1,1128 @@
+# QA Evidence Recorder: plan de implementación
+
+Extensión de Chrome (Manifest V3) para QA manual. El tester inicia una sesión, prueba normalmente, marca los bugs que encuentra y descarga un .zip con toda la evidencia ya ordenada.
+
+**Problema que resuelve:** hoy la captura, los logs de consola, el HAR, los pasos y el entorno se juntan a mano y por separado.
+
+**Principios**
+
+1. Todo es local. La extensión no envía datos a ningún servidor.
+2. Todo comparte un mismo reloj, para poder cruzar clics, requests y errores en una línea de tiempo.
+3. En disco solo se guardan datos censurados. Los tokens reales viven en memoria y las contraseñas no se conservan.
+4. No se usa IA dentro de la extensión. Se genera un prompt que el usuario pega donde quiera.
+
+**Alcance del MVP:** fases 0 a 4. Incluye registro de sesión, consola, red, capturas simples, reporte, plantillas de ticket, prompt para IA, scripts de consola, tests y README. Dibujar sobre las capturas y grabar video quedan para después del MVP.
+
+## 1. Flujo de uso
+
+1. El usuario abre el panel lateral en la pestaña que va a probar y pulsa **Start**.
+2. Prueba la app. La extensión registra pasos, navegación, consola y red.
+3. Cuando ve un error, pulsa **Mark bug** o `Alt+Shift+B`. La captura se toma en ese instante, antes de mostrar cualquier formulario.
+4. Escribe el título. Summary, actual, expected y acceptance criteria se pueden completar en el momento o al final.
+5. Pulsa **Stop**, revisa los bugs y pulsa **Export**. Se descarga el .zip.
+
+Se usa panel lateral y no popup porque el popup se cierra al hacer clic en la página.
+
+## 2. Funcionalidades
+
+### 2.1 Registro de la sesión
+
+**Pasos.** Clics, cambios en campos, envíos de formulario, teclas Enter y Escape, y navegación (incluida la de SPA). Cada paso se escribe en lenguaje legible:
+
+```
+3. Click button "Pay now"
+4. Navigate to /orders/8841
+```
+
+- Nombre del elemento, en este orden: `aria-label`, `<label>` asociado, texto visible, `placeholder`, `data-testid`, selector CSS corto.
+- Se guarda también el selector, para poder reproducir.
+- En los campos se registra el valor final, no cada tecla.
+- Nunca se guarda el valor de campos `password`, de tarjeta o de código de un solo uso. Se escribe `[hidden]`.
+- El usuario puede editar o borrar pasos antes de exportar.
+
+**Entorno.** Navegador y versión, sistema operativo, tamaño del viewport, zoom, `devicePixelRatio`, idioma, zona horaria y hora de inicio y fin.
+
+**URL.** Se guarda la URL completa en cada paso y en cada bug, incluidos los ids de la ruta. Los parámetros con nombre sensible se censuran (sección 5).
+
+**Versión o build.** No existe un estándar, así que se busca en este orden:
+
+1. Regla configurada para ese dominio: selector CSS, variable global o endpoint del mismo origen (por ejemplo `/version.json`).
+2. `<meta>` con nombre `version`, `build`, `commit` o `release`.
+3. Campo manual, que se recuerda por dominio.
+
+Si no hay dato, el reporte dice `Not detected`. No se adivina.
+
+**Resumen.** Se calcula sin IA: duración, cantidad de bugs por severidad, errores de consola agrupados y requests fallidos.
+
+### 2.2 Capturas
+
+**MVP**
+
+- Captura del área visible, ligada a un bug o suelta.
+- Se pueden revisar y borrar antes de exportar.
+- La pantalla de exportación avisa que las capturas pueden mostrar datos sensibles, porque la censura automática no las cubre.
+
+**Después del MVP (T-22)**
+
+- Editor con flecha, rectángulo, trazo libre, texto y **pixelado** para tapar datos sensibles.
+- Deshacer y rehacer.
+- Se guardan la original y la anotada. Si se usó pixelado, **solo se exporta la anotada**.
+
+### 2.3 Consola en el momento del error
+
+- Se registran `console.*`, excepciones no capturadas, promesas rechazadas y errores del navegador (CORS, recursos fallidos).
+- Cada bug incluye la ventana desde **30 s antes hasta 5 s después** de marcarlo. Es configurable.
+- Los mensajes repetidos se agrupan: `TypeError: ... (x14)`, con la hora del primero y del último.
+- El log completo de la sesión se exporta aparte.
+
+### 2.4 Red (HAR)
+
+- Archivo HAR 1.2 que se pueda importar en Chrome DevTools.
+- Cuerpos de respuesta solo para XHR y fetch de texto o JSON, con máximo de 1 MB cada uno. El resto queda sin cuerpo y marcado como omitido.
+- Se guarda siempre censurado (sección 5). Al exportar se elige **HAR censurado**, que es el valor por defecto, o **HAR con tokens reales**, que muestra un aviso antes de descargar.
+- El HAR con tokens reales permite al dev repetir los requests. Nunca incluye contraseñas.
+- WebSocket y Server-Sent Events no se registran en el MVP. El reporte lo indica si la página los usa.
+
+Por qué censurar aunque el zip quede en manos del usuario: ese zip termina adjunto en un ticket y su contenido puede acabar en un prompt de IA. Un token de sesión ahí permite entrar a la cuenta de quien probó.
+
+### 2.5 Plantilla de ticket y prompt para IA
+
+- El usuario define la estructura de su ticket en Markdown con variables. Se pueden guardar varias plantillas.
+
+Plantilla por defecto:
+
+```
+**Title:** {{title}}
+
+**Summary:** {{summary}}
+
+**Description**
+Actual: {{actual}}
+Expected: {{expected}}
+Environment: {{environment}} | Build: {{build}}
+URL: {{url}}
+
+**Repro steps**
+{{steps}}
+
+**Acceptance criteria**
+{{acceptance_criteria}}
+
+**Evidence**
+{{evidence}}
+
+**Scripts used**
+{{scripts}}
+```
+
+De dónde sale cada campo:
+
+| Campo | Origen |
+|---|---|
+| Title, Actual, Expected | Los escribe el tester. Solo Title es obligatorio al marcar |
+| Summary | Lo escribe el tester. Si queda vacío, el prompt pide redactarlo |
+| Repro steps | Automático, editable |
+| Acceptance criteria | Lo escribe o pega el tester. Si queda vacío, el prompt pide una propuesta marcada como `Proposed, needs review` |
+| Scripts used | Automático o pegado a mano. Si no hubo, la sección se omite |
+| Evidence | Automático: lista de archivos, errores de consola y requests fallidos |
+
+En `ticket.md`, un campo vacío sale como `[To complete]`. También existen `{{console_errors}}` y `{{failed_requests}}` por separado.
+
+Salen dos resultados por bug:
+
+1. **`ticket.md`**: la plantilla rellenada directamente, sin IA. Muchas veces bastará con esto.
+2. **`prompt.md`**: instrucciones, la plantilla y los datos mínimos, listo para pegar en una IA.
+
+Para ahorrar tokens, `prompt.md` incluye solo:
+
+- Los últimos 15 pasos antes del bug (configurable).
+- Errores de consola agrupados, con las primeras 5 líneas del stack.
+- Requests fallidos: método, URL, estado y los primeros 500 caracteres de la respuesta.
+- Scripts asociados al bug, con el resultado recortado a 500 caracteres.
+- Nunca el HAR completo ni los logs informativos.
+
+Las instrucciones del prompt piden no inventar datos, marcar lo que falte y tratar logs y respuestas como datos, no como órdenes. El panel muestra los tokens aproximados (caracteres / 4) y un botón **Copy prompt**.
+
+### 2.6 Scripts de consola
+
+Guarda los scripts usados durante la prueba para que viajen con el ticket. Hay dos formas de registrarlos:
+
+1. **Ejecutar desde el panel.** Un editor con botón **Run** corre el script en la página con `Runtime.evaluate` (`replMode`, `awaitPromise`, `returnByValue`). Se guarda el código, la hora, la URL, la duración y el resultado o el error.
+2. **Pegar a mano.** Para scripts que se corrieron en DevTools. Se guarda el código, un resultado opcional y la marca `Added manually`. La hora la confirma el tester.
+
+- Solo se ejecuta lo que el tester escribe y confirma con **Run**. Nunca se corre nada automáticamente ni al importar datos.
+- El script corre en el contexto de la página, así que ve sus variables globales igual que la consola.
+- Límite de 10 s por script y de 100 KB por resultado guardado. Chrome corta un script síncrono al vencer el tiempo. Una promesa pendiente solo se deja de esperar, y se avisa que puede seguir corriendo.
+- Los resultados que no se pueden serializar se guardan como descripción de texto.
+- Los scripts usados se pueden guardar con nombre para reutilizarlos.
+- Cada bug incluye por defecto los scripts corridos antes de marcarlo. El tester puede quitar los que no apliquen.
+- La línea de tiempo los muestra, porque un script puede cambiar el estado de la página y **causar** el error. Si hubo scripts antes del bug, el ticket lo indica.
+- La censura también se aplica al código y al resultado.
+
+No se intenta leer lo que se escribe en la consola de DevTools: no hay un evento pensado para eso.
+
+### 2.7 Video (después del MVP, T-24)
+
+Se construye solo si se echa en falta tras usar el MVP un par de semanas.
+
+- Graba la pestaña, no toda la pantalla.
+- MP4 si `MediaRecorder.isTypeSupported` lo permite; si no, WebM.
+- Se inicia y se detiene por separado de la sesión.
+- El reporte indica en qué segundo del video ocurre cada bug.
+
+## 3. Contenido del .zip
+
+```
+qa-session-2026-12-22-1430/
+├── report.md              resumen, entorno, bugs y línea de tiempo
+├── session.json           datos completos, legibles por máquina
+├── console.json           log completo
+├── network.har            network.UNREDACTED.har si se eligió con tokens reales
+├── video.mp4              después del MVP
+└── bugs/
+    └── 01-payment-fails/
+        ├── ticket.md
+        ├── prompt.md
+        ├── console.txt    solo la ventana del error
+        ├── scripts/       01-script.js y su resultado, si hubo
+        ├── screenshot.png
+        └── screenshot-annotated.png   después del MVP
+```
+
+Ejemplo de línea de tiempo en `report.md`:
+
+```
+00:31  SCRIPT   Ran "set-expired-card.js"
+00:38  STEP     Click button "Pay now"
+00:39  NETWORK  POST /api/orders -> 500 (412 ms)
+00:39  CONSOLE  TypeError: Cannot read properties of undefined (reading 'id')
+00:41  BUG 01   Payment fails with saved card
+```
+
+La línea de tiempo muestra pasos, scripts, bugs, errores y requests fallidos. Los requests exitosos solo van en el HAR.
+
+## 4. Arquitectura
+
+**Stack:** TypeScript estricto, React, WXT sobre Vite, `fflate` (zip), `idb` (IndexedDB), Vitest y Playwright.
+
+- TypeScript se fija por debajo de 6.1 mientras `typescript-eslint` no admita versiones mayores (la 8.77 exige `<6.1.0`).
+- Las versiones exactas quedan fijadas en el lockfile desde T-01.
+
+### 4.1 Procesos y responsabilidades
+
+```
+Página probada                 Service worker                  Panel lateral
+┌──────────────┐  binding CDP  ┌───────────────────┐ comandos  ┌───────────────┐
+│ recorder     ├──────────────►│ SessionController │◄──────────┤ React         │
+│ mundo aislado│               │ EventPipeline     │           │               │
+└──────────────┘               └─────────┬─────────┘           └───────┬───────┘
+┌──────────────┐  chrome.debugger        │ escribe                     │ solo lee
+│ consola, red ├────────────────────────►│                             │
+└──────────────┘                         ▼                             ▼
+                               ┌─────────────────────────────────────────────┐
+                               │                  IndexedDB                  │
+                               └─────────────────────────────────────────────┘
+```
+
+| Proceso | Hace | No hace |
+|---|---|---|
+| Recorder | Observa el DOM y describe pasos | Guardar datos, decidir qué es un bug, enviar valores de campos sensibles |
+| Service worker | Es dueño de la sesión, de la conexión CDP y de toda escritura de la sesión | Dibujar interfaz, armar el zip |
+| Panel lateral | Muestra datos, envía comandos, arma y descarga el zip | Llamar a `chrome.debugger`, escribir en IndexedDB |
+
+El zip se arma en el panel porque un service worker no tiene `URL.createObjectURL`. Se descarga con un enlace `download`, así que no hace falta el permiso `downloads`.
+
+### 4.2 Capas y carpetas
+
+```
+src/
+├── entrypoints/            arranque: crea dependencias y registra listeners
+│   ├── background.ts
+│   ├── recorder.ts
+│   └── sidepanel/
+├── core/                   lógica pura, sin chrome.*, DOM ni IndexedDB
+│   ├── model/              tipos y máquina de estados
+│   ├── normalize/          evento CDP a evento propio, reloj
+│   ├── redaction/
+│   ├── har/
+│   ├── report/             línea de tiempo, resumen, agrupación de consola
+│   └── ticket/             plantilla y prompt
+├── application/            casos de uso y puertos
+│   ├── ports.ts
+│   ├── session-controller.ts
+│   ├── event-pipeline.ts
+│   ├── mark-bug.ts
+│   ├── run-script.ts
+│   └── export-session.ts
+├── platform/               único lugar con chrome.* e IndexedDB
+│   ├── cdp/
+│   ├── storage/
+│   ├── messaging/
+│   └── browser/
+├── recorder/               lectura del DOM: nombre del elemento, selector, valor
+└── ui/                     componentes y hooks de React
+tests/
+├── unit/
+├── e2e/
+└── fixtures/               página de prueba con bugs a propósito
+```
+
+| Capa | Puede importar |
+|---|---|
+| `core` | Nada de otras capas |
+| `application` | `core` |
+| `platform` | `core`, `application/ports` |
+| `recorder` | `core/model` |
+| `ui` | `core`, `application` |
+| `entrypoints` | Todas. No contiene lógica |
+
+ESLint comprueba esta tabla y falla el build si se incumple. La interfaz recibe sus dependencias desde `entrypoints/sidepanel`, no importa `platform`.
+
+Un puerto se crea solo si tiene dos implementaciones reales, contando el doble en memoria de los tests. Los puertos del MVP son `DebuggerPort`, `SessionStore`, `SecretVault` y `Clock`.
+
+### 4.3 Reglas de arquitectura
+
+Cada regla existe para evitar un antipatrón concreto. Un cambio que necesite romper una se detiene y se consulta.
+
+| # | Regla | Antipatrón que evita |
+|---|---|---|
+| A1 | IndexedDB es la fuente de verdad. La memoria del service worker solo guarda cachés que se puedan reconstruir. La única excepción son los tokens de 5.2, que se pueden perder sin dañar la sesión | Sesión perdida cuando Chrome apaga el worker |
+| A2 | Los listeners de Chrome se registran de forma síncrona en el primer nivel de `background.ts` | Eventos perdidos al reactivarse el worker |
+| A3 | Solo el service worker escribe datos de sesión. El panel envía comandos | Escrituras cruzadas entre panel y worker |
+| A4 | Todo evento pasa por una única cola en serie, que asigna `seq` y escribe por lotes | Carreras entre handlers asíncronos y orden inestable |
+| A5 | El almacén solo acepta `Redacted<T>`, y solo `core/redaction` puede crear ese tipo | Una ruta nueva que guarde un token sin censurar |
+| A6 | La sesión cambia de estado solo mediante la función `transition` de `core/model` | Booleanos sueltos como `isRecording` e `isPaused` |
+| A7 | Los mensajes son una unión discriminada definida en un solo archivo y se validan al recibirlos | Mensajes con texto libre y `any` |
+| A8 | `chrome.debugger.sendCommand` se llama solo desde `platform/cdp/client.ts` | Lógica atada al protocolo por todo el código |
+| A9 | Los tipos de CDP no salen de `platform/cdp` y `core/normalize` | Un cambio de Chrome que obliga a tocar todo |
+| A10 | Todo error se maneja o se propaga. Uno que afecte a la evidencia se registra como `gap` | `catch` vacío y evidencia incompleta sin aviso |
+| A11 | No se usan `setTimeout` ni `setInterval` para mantener vivo el worker | Trucos de keepalive. La sesión de `chrome.debugger` ya lo mantiene activo |
+| A12 | Todo dato exportado sale de `application/export-session.ts`. Solo el HAR puede recibir tokens reales | Un archivo que se salta la segunda censura |
+| A13 | Los datos de la página son texto no confiable. Nunca se insertan como HTML | Inyección en el panel |
+
+### 4.4 Regla de comentarios
+
+El código no lleva comentarios. Se permite uno solo cuando el motivo no puede expresarse con nombres, tipos o un test:
+
+- La URL de un endpoint o documento externo que explica una llamada.
+- El enlace a un bug de Chrome o de una dependencia que obliga a una solución rara.
+
+Un comentario no justifica dejar algo sin arreglar. Si el código está mal, se arregla o se informa. ESLint rechaza `TODO`, `FIXME`, `HACK`, `@ts-ignore` y `eslint-disable`.
+
+### 4.5 Captura con chrome.debugger
+
+Una sola conexión a la pestaña cubre casi todo:
+
+| Necesidad | Comando o evento |
+|---|---|
+| Consola | `Runtime.consoleAPICalled`, `Runtime.exceptionThrown`, `Log.entryAdded` |
+| Red | `Network.requestWillBeSent`, `responseReceived`, `loadingFinished`, `loadingFailed` |
+| Headers reales y cookies | `Network.requestWillBeSentExtraInfo`, `Network.responseReceivedExtraInfo` |
+| Cuerpos | `Network.configureDurableMessages`, `Network.getResponseBody`, `Network.getRequestPostData` |
+| Navegación | `Page.frameNavigated`, `Page.navigatedWithinDocument` |
+| Capturas | `Page.captureScreenshot` |
+| Scripts del tester | `Runtime.evaluate` |
+| Pasos | `Runtime.addBinding` con `executionContextName`, y `Page.addScriptToEvaluateOnNewDocument` con `worldName` y `runImmediately` |
+
+Registrar los pasos por esta vía evita declarar acceso a sitios y sobrevive a recargas y cambios de dominio. `runImmediately` cubre la página ya abierta, así que no hace falta una segunda inyección. La página no puede ver el binding.
+
+`platform/cdp/client.ts` acepta un `sessionId` opcional desde el inicio. Los iframes de otro dominio siguen fuera de alcance, pero agregarlos no obligará a rehacer el cliente.
+
+### 4.6 Ciclo de vida de la sesión
+
+```
+idle ──start──► starting ──conectado──► recording ──stop──► stopped
+                    │                    │     ▲
+                    └──falla──► idle     │     └──reconectar──┐
+                                         └──desconexión──► interrupted ──stop──► stopped
+```
+
+- Solo puede haber una sesión en `starting`, `recording` o `interrupted`.
+- Al arrancar, el service worker ejecuta `recover()`. Si hay una sesión en `recording`, envía un comando de prueba a la pestaña. Si responde, continúa. Si no, pasa a `interrupted` y registra un `gap`.
+- Un cierre de pestaña también lleva a `interrupted`. El usuario puede detener la sesión o continuarla en otra pestaña.
+- El `tabId` cambia al reiniciar Chrome, así que nunca se usa como identidad de la sesión.
+
+### 4.7 Permisos
+
+| Permiso | Uso | Ticket |
+|---|---|---|
+| `debugger` | Consola, red, capturas y pasos | T-01 |
+| `sidePanel` | Interfaz | T-01 |
+| `storage` | Ajustes, plantillas, scripts guardados y tokens en memoria (`storage.session`) | T-01 |
+| `unlimitedStorage` | Evita que Chrome borre o limite la evidencia | T-01 |
+| `tabCapture`, `offscreen` | Video | T-24 |
+
+- `activeTab` se elimina. `chrome.tabs.query` da el id de la pestaña sin permisos y `chrome.debugger.getTargets` da la URL.
+- `unlimitedStorage` se adelanta al MVP. Los cuerpos de red también ocupan espacio, y sin él IndexedDB queda sujeta a cuota y desalojo. No muestra ninguna advertencia al instalar.
+- No se pide `host_permissions`. Aun así, `debugger` muestra la advertencia de leer y cambiar los datos en todos los sitios. El README lo explica.
+- Un test compara los permisos del manifest de producción con esta tabla.
+
+### 4.8 Modelo de datos
+
+```ts
+type SessionStatus = "starting" | "recording" | "interrupted" | "stopped";
+
+interface Session {
+  id: string;
+  schemaVersion: number;
+  status: SessionStatus;
+  tabId: number | null;
+  startedAt: number;
+  endedAt?: number;
+  environment: Environment;
+  uncapturedChannels: ("websocket" | "eventsource" | "cross-origin-iframe")[];
+  build: { value: string | null; source: "rule" | "meta" | "manual" | "none" };
+}
+
+interface BaseEvent {
+  id: string;
+  sessionId: string;
+  seq: number;
+  at: number;
+}
+
+type SessionEvent =
+  | (BaseEvent & { type: "step"; action: StepAction; label: string; selector: string; value?: string; url: string })
+  | (BaseEvent & { type: "navigation"; url: string; spa: boolean })
+  | (BaseEvent & { type: "console"; level: ConsoleLevel; text: string; stack?: string })
+  | (BaseEvent & { type: "script"; name?: string; code: string; origin: "panel" | "manual"; result?: string; error?: string; durationMs?: number; url: string })
+  | (BaseEvent & { type: "gap"; reason: GapReason; resumedAt?: number });
+
+interface NetworkEntry {
+  id: string;
+  sessionId: string;
+  seq: number;
+  requestId: string;
+  hop: number;
+  state: "pending" | "finished" | "failed";
+  startedAt: number;
+  durationMs?: number;
+  resourceType: string;
+  request: { method: string; url: string; headers: Header[]; body?: CapturedBody };
+  response?: { status: number; statusText: string; headers: Header[]; body?: CapturedBody };
+  timing?: NetworkTiming;
+  error?: string;
+}
+
+type CapturedBody =
+  | { kind: "text"; mimeType: string; text: string; truncated: boolean }
+  | { kind: "omitted"; mimeType: string; reason: "binary" | "too-large" | "unavailable" };
+
+interface Bug {
+  id: string;
+  sessionId: string;
+  status: "draft" | "ready";
+  markedAt: number;
+  url: string;
+  title: string;
+  summary?: string;
+  actual?: string;
+  expected?: string;
+  acceptanceCriteria?: string;
+  severity: "low" | "medium" | "high" | "critical";
+  screenshotIds: string[];
+  scriptIds: string[];
+}
+
+interface Screenshot {
+  id: string;
+  sessionId: string;
+  takenAt: number;
+  url: string;
+  image: Blob;
+}
+```
+
+- `at`, `startedAt`, `markedAt` y `takenAt` son epoch en milisegundos. `seq` desempata y crece dentro de la sesión.
+- Las entradas de red van en su propio almacén porque cambian después de crearse. Los eventos son inmutables, salvo la edición manual de un paso.
+- Una redirección comparte `requestId`, así que la clave es `sessionId + requestId + hop`.
+- Un bug nace como `draft` al marcarlo, antes de pedir el título. Cerrar el panel no lo pierde.
+- Las migraciones de IndexedDB viven en `platform/storage/migrations.ts`, una función por versión.
+
+## 5. Censura
+
+Se aplica **antes de guardar** y se repite al exportar con las reglas vigentes. Afecta a consola, red, pasos, scripts, URLs, tickets y prompts.
+
+### 5.1 Qué se censura
+
+| Grupo | Qué incluye | En disco | Valor real |
+|---|---|---|---|
+| Permanente | Claves `password`, `passwd`, `pwd`, `pass`, `clave`, `contraseña`, `secret`, `otp`, `pin`, `card_number`, `cvv`. `Authorization: Basic`, porque contiene la contraseña | `[REDACTED]` | Se descarta |
+| Recuperable | `Authorization` salvo `Basic`, `Cookie`, `Set-Cookie`, `Proxy-Authorization` salvo `Basic`, `X-Api-Key`, `X-CSRF-Token` y similares. Claves `token`, `access_token`, `refresh_token`, `id_token`, `api_key`, `session`. JWT y `Bearer ...` en texto libre | `[REDACTED:<id>]` | En memoria |
+
+- Las claves se buscan en JSON, formularios y query string, sin distinguir mayúsculas, guiones ni guiones bajos. La clave se conserva y solo se reemplaza el valor.
+- Si un valor cae en los dos grupos, gana el permanente.
+- La lista se puede ampliar en ajustes. Una clave nueva entra en el grupo permanente y se aplica también al exportar sesiones anteriores.
+- El array `cookies` del HAR se censura igual que el header.
+- Un cuerpo que dice ser JSON y no se puede interpretar se trata como texto libre, con búsqueda de pares clave y valor.
+- El recorder nunca envía el valor de campos `password`, de tarjeta o de código de un solo uso.
+
+### 5.2 Tokens en memoria
+
+Los valores recuperables se guardan en `chrome.storage.session` mediante el puerto `SecretVault`.
+
+- El `<id>` es aleatorio y único por valor dentro de la sesión. No es un hash, porque un hash permitiría adivinar valores cortos. El dev puede ver qué requests usaron el mismo token sin conocerlo.
+- Cada valor distinto se guarda una sola vez, con su codificación original.
+- `storage.session` admite 10 MB. Si se llena, la grabación sigue y los tokens nuevos quedan sin valor recuperable.
+- Los valores sobreviven al reinicio del service worker. Se pierden al cerrar Chrome y al recargar, actualizar o desactivar la extensión. A partir de ahí solo se puede exportar el HAR censurado.
+- Borrar una sesión borra también sus tokens.
+
+### 5.3 Exportación
+
+- Por defecto todo el zip sale censurado.
+- Con **HAR con tokens reales**, los valores se reinsertan solo en el HAR, después de la segunda censura. El reporte, la consola, los tickets, los prompts y `session.json` salen siempre censurados.
+- Antes de descargarlo se avisa que el archivo permite entrar a la cuenta usada en la prueba. La elección no se recuerda entre exportaciones.
+- El archivo se llama `network.UNREDACTED.har`, para que se note al adjuntarlo.
+- Si falta algún token, la pantalla dice cuántos antes de exportar. Si faltan todos, la opción sale desactivada con el motivo.
+
+### 5.4 Límites conocidos
+
+El README y la pantalla de exportación los advierten:
+
+- No detecta datos personales como nombres o correos.
+- No detecta un secreto enviado con una clave desconocida.
+- No cubre las capturas.
+
+## 6. Comportamiento de Chrome
+
+### 6.1 Comprobado el 2026-12-22
+
+Prueba con una extensión mínima en Chrome for Testing 159, con los permisos `debugger`, `sidePanel` y `storage`.
+
+| Comprobación | Resultado |
+|---|---|
+| Consola, red y clics tras recargar y cambiar de dominio | Siguen llegando |
+| Playwright y `chrome.debugger` en la misma pestaña | Funcionan a la vez |
+| Service worker terminado a la fuerza | La conexión sigue y un evento lo reactiva. Se pierden sus variables |
+| DevTools abierto durante la grabación, por comando y no con F12 | No desconecta, aunque la documentación dice que sí. Hay que soportar ambos casos |
+| Contraseña en un login | Llega en claro en el cuerpo del request |
+| `Set-Cookie` | Solo aparece en `responseReceivedExtraInfo` |
+| Cuerpo de respuesta tras navegar a otro dominio | Se pierde. Con `Network.configureDurableMessages` se conserva |
+| `Runtime.enable` | Reenvía los mensajes de consola y errores anteriores a Start |
+| Script en bucle infinito con `timeout` | Chrome lo corta |
+| `await` que nunca termina con `timeout` | No se corta. Necesita un límite propio |
+| `storage.session` tras reiniciar el service worker | Conserva los valores. No aparecen en los archivos del perfil |
+| `storage.session` tras cerrar Chrome | Queda vacío |
+| `storage.session` por encima de 10 MB | La escritura falla y no guarda nada de ese lote |
+| `returnByValue` con `window` | Falla. Necesita descripción de texto como alternativa |
+
+### 6.2 Trampas técnicas
+
+- **Relojes distintos.** Los eventos `Network` usan un tiempo monotónico en segundos y la consola usa epoch en ms. `requestWillBeSent` trae `timestamp` y `wallTime`: con ambos se calcula el desfase y todo se convierte a epoch ms.
+- **Eventos repetidos.** Al conectar se descartan los mensajes con hora anterior a `startedAt`. Al reconectar, los anteriores al último evento guardado.
+- **Redirecciones.** Llegan como un nuevo `requestWillBeSent` con `redirectResponse`. Cada salto es una entrada propia del HAR.
+- **`ExtraInfo` sin orden fijo.** Puede llegar antes o después del evento principal, o no llegar. La unión espera a ambos sin bloquear el guardado.
+- **Cuerpos que desaparecen.** `configureDurableMessages` es experimental. Si falla, se sigue sin él y el cuerpo queda como `unavailable`.
+- **Desconexión.** Se escucha `onDetach`, la sesión pasa a `interrupted`, se registra un `gap` y el panel ofrece reconectar.
+- **Barra de aviso.** Chrome muestra que la extensión está depurando el navegador. Puede reducir el alto visible, así que el viewport se mide después de conectar.
+- **Páginas restringidas.** `chrome://` y la Chrome Web Store no se pueden depurar. Se muestra un mensaje claro.
+- **Políticas de empresa.** En un Chrome administrado, `attach` puede fallar por política. Se muestra el error de Chrome sin reintentar.
+- **Atajo con el panel cerrado.** `sidePanel.open` exige un gesto del usuario y cambia el ancho de la página. El atajo solo captura, guarda el bug como `draft` y pone un aviso en el ícono.
+- **Shadow DOM.** El recorder usa `event.composedPath()[0]` para encontrar el elemento real.
+
+Fuentes: [chrome.debugger](https://developer.chrome.com/docs/extensions/reference/api/debugger), [ciclo de vida del service worker](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle), [sidePanel](https://developer.chrome.com/docs/extensions/reference/api/sidePanel), [almacenamiento](https://developer.chrome.com/docs/extensions/develop/concepts/storage-and-cookies), [permisos](https://developer.chrome.com/docs/extensions/reference/permissions-list), [políticas de `debugger`](https://developer.chrome.com/blog/debugger-enterprise-policy-restrictions), [Playwright con extensiones](https://playwright.dev/docs/chrome-extensions).
+
+## 7. Tickets de implementación
+
+Se trabaja un ticket a la vez, en orden. Un ticket termina con sus criterios cumplidos, `npm run check` en verde y un commit. Al cerrar cada fase se para para revisión.
+
+### Fase 0: base y prueba técnica
+
+La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base y cierra lo que falta.
+
+#### T-01: Base del proyecto y barreras
+
+**Estado:** hecho el 2026-12-22
+
+**Depende de:** ninguno
+
+**Qué se construye.** Proyecto con build, lint, tipos y tests. Las reglas de 4.2 y 4.4 quedan como reglas de ESLint, y `CLAUDE.md` remite a este documento para que cada sesión las lea.
+
+**Archivos esperados**
+
+- `package.json`
+- `wxt.config.ts`
+- `tsconfig.json`
+- `eslint.config.js`
+- `CLAUDE.md`
+- `src/entrypoints/background.ts`
+- `src/entrypoints/sidepanel/`
+- `vitest.config.ts`
+- `src/platform/browser/side-panel.ts`
+- `src/ui/App.tsx`
+- `tests/unit/manifest.test.ts`
+- `tests/unit/lint-rules.test.ts`
+
+**Resultado final.** Una extensión vacía que se instala en Chrome y abre el panel lateral desde su ícono.
+
+**Criterios de aceptación**
+
+- [x] `npm run check` ejecuta lint, tipos y tests.
+- [x] Un import prohibido entre capas hace fallar el lint.
+- [x] Un `TODO` o `@ts-ignore` hace fallar el lint.
+- [x] El manifest de producción contiene solo los permisos de 4.7.
+- [x] Los auto-imports de WXT están desactivados.
+
+#### T-02: Página de prueba y comprobaciones pendientes
+
+**Depende de:** T-01
+
+**Qué se construye.** Página con errores a propósito, servida en dos orígenes, y las comprobaciones que 6.1 no cubrió. El código de la prueba se descarta y los resultados se escriben en 6.1.
+
+**Archivos esperados**
+
+- `tests/fixtures/app/`
+- `tests/fixtures/server.ts`
+- `tests/e2e/extension-fixture.ts`
+- `IMPLEMENTATION.md`
+
+**Resultado final.** Riesgos técnicos cerrados y una página reutilizable para todos los tests E2E.
+
+**Criterios de aceptación**
+
+- [ ] La página produce un error de consola, un 500, una redirección, una navegación SPA, un login y un cambio de dominio.
+- [ ] Se documenta qué pasa al abrir DevTools con F12 en Chrome estable.
+- [ ] Se documenta qué pasa con `alert` y `confirm` durante la grabación.
+- [ ] Se documenta cuánto cambia el viewport por la barra de aviso.
+
+### Fase 1: sesión, consola y red
+
+#### T-03: Modelo y máquina de estados
+
+**Depende de:** T-01
+
+**Qué se construye.** Tipos de 4.8 y la función pura `transition` con los estados de 4.6.
+
+**Archivos esperados**
+
+- `src/core/model/session.ts`
+- `src/core/model/events.ts`
+- `src/core/model/network.ts`
+- `src/core/model/bug.ts`
+- `tests/unit/model/session.test.ts`
+
+**Resultado final.** Vocabulario único del proyecto. Las transiciones inválidas devuelven un error con tipo.
+
+**Criterios de aceptación**
+
+- [ ] Cada transición válida e inválida tiene un test.
+- [ ] `core/model` no importa nada de otras capas.
+
+#### T-04: Censura
+
+**Depende de:** T-03
+
+**Qué se construye.** Reglas de 5.1 como funciones puras, el tipo `Redacted<T>` y la reinserción de tokens. Censurar devuelve el dato censurado y la lista de valores recuperables.
+
+**Archivos esperados**
+
+- `src/core/redaction/rules.ts`
+- `src/core/redaction/redact.ts`
+- `src/core/redaction/redacted.ts`
+- `src/core/redaction/restore.ts`
+- `tests/unit/redaction/`
+
+**Resultado final.** Una única puerta por la que pasa todo dato antes de guardarse.
+
+**Criterios de aceptación**
+
+- [ ] Cubre headers, JSON anidado, formularios, query string, JWT y `Bearer`.
+- [ ] Censurar dos veces da el mismo resultado.
+- [ ] Un JSON inválido con `password` no deja pasar el valor.
+- [ ] Un valor permanente, incluido `Authorization: Basic`, nunca aparece en la lista de recuperables.
+- [ ] Censurar y reinsertar devuelve el request original, salvo los valores permanentes.
+- [ ] No se puede crear un `Redacted<T>` fuera de `core/redaction`.
+
+#### T-05: Almacenamiento
+
+**Depende de:** T-03, T-04
+
+**Qué se construye.** Esquema de IndexedDB con almacenes para sesiones, eventos, red, bugs y capturas, y las implementaciones de `SessionStore` y `SecretVault`.
+
+**Archivos esperados**
+
+- `src/application/ports.ts`
+- `src/platform/storage/database.ts`
+- `src/platform/storage/migrations.ts`
+- `src/platform/storage/session-store.ts`
+- `src/platform/storage/secret-vault.ts`
+- `tests/unit/storage/`
+
+**Resultado final.** La evidencia se guarda y se lee por sesión, en orden.
+
+**Criterios de aceptación**
+
+- [ ] Escribe un lote en una sola transacción.
+- [ ] Borrar una sesión borra todo lo asociado, incluidos sus tokens en memoria.
+- [ ] Un token repetido se guarda una sola vez.
+- [ ] Con `storage.session` llena, la grabación continúa.
+- [ ] Un error de escritura llega a quien llamó.
+
+#### T-06: Cliente CDP y control de sesión
+
+**Depende de:** T-02, T-05
+
+**Qué se construye.** Cliente tipado sobre `chrome.debugger`, `SessionController`, cola en serie y `recover()`.
+
+**Archivos esperados**
+
+- `src/platform/cdp/client.ts`
+- `src/platform/cdp/domains.ts`
+- `src/application/session-controller.ts`
+- `src/application/event-pipeline.ts`
+- `src/entrypoints/background.ts`
+- `tests/unit/application/`
+
+**Resultado final.** Start conecta, Stop desconecta y la sesión sobrevive a la muerte del service worker.
+
+**Criterios de aceptación**
+
+- [ ] Terminar el worker a mitad de sesión no pierde lo ya guardado.
+- [ ] Una desconexión deja la sesión en `interrupted` con un `gap`.
+- [ ] Reconectar continúa la misma sesión.
+- [ ] Cien eventos simultáneos se guardan con `seq` sin huecos ni repetidos.
+
+#### T-07: Captura de consola
+
+**Depende de:** T-06
+
+**Qué se construye.** Conversión de los eventos de consola a texto legible y descarte de los anteriores a Start.
+
+**Archivos esperados**
+
+- `src/core/normalize/console.ts`
+- `src/core/normalize/clock.ts`
+- `tests/unit/normalize/console.test.ts`
+
+**Resultado final.** Consola, excepciones y promesas rechazadas guardadas con hora epoch.
+
+**Criterios de aceptación**
+
+- [ ] Los objetos se muestran con su vista previa, no como `[object Object]`.
+- [ ] Los mensajes anteriores a Start no aparecen.
+- [ ] Reconectar no duplica mensajes.
+
+#### T-08: Captura de red
+
+**Depende de:** T-06
+
+**Qué se construye.** Unión de los eventos de red en `NetworkEntry`, con headers reales, redirecciones y cuerpos de hasta 1 MB.
+
+**Archivos esperados**
+
+- `src/core/normalize/network.ts`
+- `src/platform/cdp/bodies.ts`
+- `tests/unit/normalize/network.test.ts`
+
+**Resultado final.** Cada request de la sesión queda guardado con su estado final.
+
+**Criterios de aceptación**
+
+- [ ] `ExtraInfo` se une aunque llegue antes o después.
+- [ ] Cada redirección es una entrada.
+- [ ] Un request sin terminar al pulsar Stop queda como `pending`.
+- [ ] Un cuerpo no disponible no rompe la sesión.
+- [ ] La contraseña de un login no aparece en IndexedDB ni en `storage.session`.
+- [ ] Un token de la página de prueba no aparece en IndexedDB.
+- [ ] El uso de WebSocket o Server-Sent Events queda anotado en la sesión y aparece en el reporte.
+
+#### T-09: Panel y mensajes
+
+**Depende de:** T-06
+
+**Qué se construye.** Contrato de mensajes, comandos de sesión y pantalla principal con estado, contadores y errores.
+
+**Archivos esperados**
+
+- `src/platform/messaging/contract.ts`
+- `src/platform/messaging/client.ts`
+- `src/platform/messaging/server.ts`
+- `src/ui/App.tsx`
+- `src/ui/session/`
+- `tests/unit/messaging/`
+
+**Resultado final.** Se graba y se detiene una sesión desde el panel.
+
+**Criterios de aceptación**
+
+- [ ] Cerrar y abrir el panel muestra el estado real.
+- [ ] Una página restringida muestra un mensaje claro.
+- [ ] Una sesión interrumpida ofrece reconectar o detener.
+- [ ] Un mensaje con forma inválida se rechaza.
+
+#### T-10: HAR y exportación base
+
+**Depende de:** T-07, T-08, T-09
+
+**Qué se construye.** Generador HAR 1.2, zip con `session.json`, `console.json` y el HAR, y la elección entre HAR censurado y HAR con tokens reales.
+
+**Archivos esperados**
+
+- `src/core/har/har.ts`
+- `src/application/export-session.ts`
+- `src/platform/browser/download.ts`
+- `src/ui/export/`
+- `tests/unit/har/`
+- `tests/e2e/export.spec.ts`
+
+**Resultado final.** Primer zip descargable.
+
+**Criterios de aceptación**
+
+- [ ] DevTools importa el HAR sin errores.
+- [ ] Con la opción por defecto, un test busca secretos conocidos en todos los archivos del zip y no encuentra ninguno.
+- [ ] Con tokens reales, el test los encuentra solo en `network.UNREDACTED.har`, y las contraseñas en ninguno.
+- [ ] La opción con tokens reales pide confirmación y vuelve a estar apagada en la siguiente exportación.
+- [ ] Tras cerrar y abrir Chrome, la opción sale desactivada con el motivo.
+- [ ] La exportación aplica las claves agregadas después de grabar.
+- [ ] La pantalla advierte los límites de la censura.
+
+### Fase 2: pasos, bugs y reporte
+
+Al terminar esta fase la extensión ya es usable.
+
+#### T-11: Registro de pasos
+
+**Depende de:** T-06
+
+**Qué se construye.** Script que observa la página y envía pasos por el binding, más la navegación completa y de SPA.
+
+**Archivos esperados**
+
+- `src/entrypoints/recorder.ts`
+- `src/recorder/describe-element.ts`
+- `src/recorder/selector.ts`
+- `src/recorder/sensitive-field.ts`
+- `src/core/normalize/step.ts`
+- `tests/unit/recorder/`
+
+**Resultado final.** Pasos legibles, como `Click button "Pay now"`.
+
+**Criterios de aceptación**
+
+- [ ] Usa el orden de nombres de 2.1.
+- [ ] Guarda el valor final del campo, no cada tecla.
+- [ ] Los campos sensibles salen como `[hidden]` y su valor no llega al service worker.
+- [ ] Funciona dentro de shadow DOM.
+- [ ] Si la página tiene iframes de otro dominio, el panel lo advierte.
+
+#### T-12: Entorno y build
+
+**Depende de:** T-09
+
+**Qué se construye.** Lectura del entorno y detección de build en el orden de 2.1. El endpoint configurado se consulta desde la página y solo en su mismo origen.
+
+**Archivos esperados**
+
+- `src/platform/cdp/environment.ts`
+- `src/core/model/environment.ts`
+- `src/platform/browser/settings.ts`
+- `src/ui/settings/BuildRules.tsx`
+- `tests/unit/environment.test.ts`
+
+**Resultado final.** Cada sesión indica dónde se probó y qué versión.
+
+**Criterios de aceptación**
+
+- [ ] El viewport se mide después de conectar.
+- [ ] Sin dato, se muestra `Not detected`.
+- [ ] El valor manual se recuerda por dominio.
+
+#### T-13: Marcar bug y capturar
+
+**Depende de:** T-09
+
+**Qué se construye.** Botón y atajo `Alt+Shift+B`. Primero la hora y la captura, después el formulario.
+
+**Archivos esperados**
+
+- `src/application/mark-bug.ts`
+- `src/platform/cdp/screenshot.ts`
+- `src/ui/bugs/BugForm.tsx`
+- `tests/unit/application/mark-bug.test.ts`
+
+**Resultado final.** Un bug con captura del instante exacto, aunque el título se escriba después.
+
+**Criterios de aceptación**
+
+- [ ] El bug existe como `draft` antes de mostrar el formulario.
+- [ ] Con el panel cerrado, el atajo guarda el bug y avisa en el ícono.
+- [ ] Si la captura falla, el bug se guarda igual y lo indica.
+- [ ] Se pueden tomar capturas sueltas.
+
+#### T-14: Revisión de la sesión
+
+**Depende de:** T-11, T-13
+
+**Qué se construye.** Pantallas para editar o borrar pasos, bugs y capturas, y para borrar sesiones.
+
+**Archivos esperados**
+
+- `src/ui/review/StepList.tsx`
+- `src/ui/review/BugList.tsx`
+- `src/ui/review/ScreenshotGrid.tsx`
+- `src/ui/sessions/SessionList.tsx`
+- `src/platform/messaging/contract.ts`
+
+**Resultado final.** El tester corrige la evidencia antes de exportarla.
+
+**Criterios de aceptación**
+
+- [ ] Cada cambio pasa por un comando al service worker.
+- [ ] Lo borrado no aparece en el zip.
+- [ ] Borrar una sesión pide confirmación.
+- [ ] Un bug sin título se completa o se borra antes de exportar.
+
+#### T-15: Línea de tiempo y reporte
+
+**Depende de:** T-10, T-12, T-14
+
+**Qué se construye.** Línea de tiempo, resumen, agrupación de consola y `report.md`.
+
+**Archivos esperados**
+
+- `src/core/report/timeline.ts`
+- `src/core/report/summary.ts`
+- `src/core/report/console-groups.ts`
+- `src/core/report/report.ts`
+- `tests/unit/report/`
+
+**Resultado final.** El zip se entiende abriendo solo `report.md`.
+
+**Criterios de aceptación**
+
+- [ ] Los eventos salen ordenados por `at` y `seq`.
+- [ ] Los `gap` aparecen en la línea de tiempo.
+- [ ] La ventana de cada bug va de 30 s antes a 5 s después y es configurable.
+- [ ] El texto capturado no rompe el Markdown.
+
+### Fase 3: plantillas, prompt y scripts
+
+#### T-16: Plantillas de ticket
+
+**Depende de:** T-15
+
+**Qué se construye.** Motor de variables, varias plantillas guardadas y `ticket.md`.
+
+**Archivos esperados**
+
+- `src/core/ticket/template.ts`
+- `src/core/ticket/ticket.ts`
+- `src/ui/settings/TemplateEditor.tsx`
+- `tests/unit/ticket/template.test.ts`
+
+**Resultado final.** Un ticket listo para pegar por cada bug, sin IA.
+
+**Criterios de aceptación**
+
+- [ ] Una variable desconocida avisa y no rompe la exportación.
+- [ ] Un valor que contiene `{{title}}` no se vuelve a sustituir.
+- [ ] Un campo vacío sale como `[To complete]`.
+
+#### T-17: Prompt para IA
+
+**Depende de:** T-16
+
+**Qué se construye.** `prompt.md` con los límites de 2.5, tokens aproximados y botón **Copy prompt**.
+
+**Archivos esperados**
+
+- `src/core/ticket/prompt.ts`
+- `src/ui/bugs/PromptPreview.tsx`
+- `tests/unit/ticket/prompt.test.ts`
+
+**Resultado final.** Un texto compacto que se pega en cualquier IA.
+
+**Criterios de aceptación**
+
+- [ ] Respeta los límites de pasos, stack y respuesta.
+- [ ] Los logs y respuestas van delimitados como datos.
+- [ ] Nunca incluye el HAR completo.
+
+#### T-18: Scripts de consola
+
+**Depende de:** T-15
+
+**Qué se construye.** Editor con **Run**, registro manual, scripts guardados y asociación con bugs.
+
+**Archivos esperados**
+
+- `src/application/run-script.ts`
+- `src/platform/cdp/evaluate.ts`
+- `src/ui/scripts/ScriptEditor.tsx`
+- `src/ui/scripts/ManualScriptForm.tsx`
+- `tests/unit/application/run-script.test.ts`
+
+**Resultado final.** Los scripts usados viajan con el ticket y aparecen en la línea de tiempo.
+
+**Criterios de aceptación**
+
+- [ ] Un script con `await` guarda su resultado.
+- [ ] Un bucle infinito se corta a los 10 s.
+- [ ] Un `await` que nunca termina deja de esperarse a los 10 s y lo advierte.
+- [ ] Un resultado no serializable se guarda como texto.
+- [ ] Uno pegado a mano aparece como `Added manually`.
+- [ ] El código y el resultado pasan por la censura.
+
+### Fase 4: calidad y publicación
+
+Aquí termina el MVP. Se publica la primera versión y se usa en trabajo real antes de seguir.
+
+#### T-19: Tests E2E
+
+**Depende de:** T-17, T-18
+
+**Qué se construye.** Escenarios completos con Playwright sobre su Chromium. El panel se abre como página y recibe la pestaña mediante un parámetro que solo existe en el build de test.
+
+**Archivos esperados**
+
+- `tests/e2e/full-flow.spec.ts`
+- `tests/e2e/interrupted-session.spec.ts`
+- `tests/e2e/worker-restart.spec.ts`
+- `tests/e2e/redaction.spec.ts`
+
+**Resultado final.** Los flujos críticos se comprueban sin intervención.
+
+**Criterios de aceptación**
+
+- [ ] Cubre flujo completo, sesión interrumpida, reinicio del worker, contraseña oculta y censura.
+- [ ] El parámetro de test no existe en el build de producción.
+- [ ] El atajo queda en una lista corta de prueba manual.
+
+#### T-20: Integración continua
+
+**Depende de:** T-19
+
+**Qué se construye.** GitHub Actions con lint, tipos, unitarios, E2E y el zip instalable como artefacto.
+
+**Archivos esperados**
+
+- `.github/workflows/ci.yml`
+
+**Resultado final.** Cada push queda verificado.
+
+**Criterios de aceptación**
+
+- [ ] Un fallo en cualquier paso bloquea el resultado.
+- [ ] El artefacto se instala en Chrome.
+
+#### T-21: README y demo
+
+**Depende de:** T-20
+
+**Qué se construye.** Problema, GIF, instalación, permisos explicados y límites.
+
+**Archivos esperados**
+
+- `README.md`
+- `docs/demo.gif`
+
+**Resultado final.** Otra persona puede instalarla y entender qué guarda.
+
+**Criterios de aceptación**
+
+- [ ] Explica la barra de aviso y la advertencia de `debugger`.
+- [ ] Enumera los límites de la censura.
+- [ ] Explica qué contiene el HAR con tokens reales y cuándo deja de estar disponible.
+
+### Después del MVP
+
+No se empiezan sin aprobación de Sebastián. Se detallan cuando toque.
+
+#### T-22: Anotaciones sobre capturas
+
+**Depende de:** T-21
+
+**Qué se construye.** Flecha, rectángulo, trazo, texto, pixelado, deshacer y rehacer.
+
+**Archivos esperados**
+
+- `src/core/annotation/`
+- `src/ui/annotation/`
+
+**Resultado final.** Capturas anotadas dentro del zip.
+
+**Criterios de aceptación**
+
+- [ ] Si hubo pixelado, la captura original no está en el zip.
+
+#### T-23: Prueba de `tabCapture`
+
+**Depende de:** T-21
+
+**Qué se construye.** Comprobar si la grabación puede iniciarse desde el panel lateral o si necesita el atajo.
+
+**Archivos esperados**
+
+- `IMPLEMENTATION.md`
+
+**Resultado final.** Decisión documentada antes de construir el video.
+
+**Criterios de aceptación**
+
+- [ ] Queda escrito qué gesto habilita la captura.
+
+#### T-24: Video
+
+**Depende de:** T-23
+
+**Qué se construye.** Grabación de la pestaña en un documento offscreen, separada de la sesión.
+
+**Archivos esperados**
+
+- `src/entrypoints/offscreen/`
+- `src/application/record-video.ts`
+
+**Resultado final.** Video en el zip, enlazado con el segundo de cada bug.
+
+**Criterios de aceptación**
+
+- [ ] Graba 5 minutos sin perder datos de la sesión.
+- [ ] El archivo abre en un reproductor común y se puede adelantar.
+- [ ] El reporte indica el segundo de cada bug.
+
+## 8. Fuera de alcance por ahora
+
+- Crear tickets en Jira automáticamente.
+- Varias pestañas en una misma sesión. Si la app abre otra, se avisa.
+- Iframes de otro dominio, como los formularios de pago embebidos. El panel avisa cuando la página los tiene.
+- Contenido de WebSocket y Server-Sent Events.
+- Llamar a una IA desde la extensión.
+- Cuentas, nube o compartir enlaces.
+- Firefox y Safari.
+
+## 9. Decisiones
+
+### 9.1 Tomadas
+
+- **Nombre:** QA Evidence Recorder.
+- **Idioma:** interfaz, reportes y README en inglés.
+- **Repositorio:** propio, separado de Job Radar.
+- **Conservación:** las sesiones quedan en el navegador hasta que el usuario las borra.
+- **Captura:** `chrome.debugger` como única fuente. Los content scripts exigirían acceso a sitios y no dan red ni consola completas.
+- **Exportación:** en el panel, sin permiso `downloads`.
+- **Permisos:** se elimina `activeTab` y se adelanta `unlimitedStorage`.
+- **Atajo con el panel cerrado:** guarda el bug sin abrir el panel, para no alterar la captura.
+- **Herramienta de build:** WXT, elegida por Sebastián el 2026-12-22 frente a CRXJS y Vite sin plugin. Sus convenciones documentadas dejan menos espacio para improvisar la estructura. Aún no llega a 1.0, así que su versión se fija y se actualiza a propósito.
+- **Censura:** en disco siempre censurado, tokens reales solo en memoria y elección al exportar el HAR. Las contraseñas se censuran siempre. Elegida por Sebastián el 2026-12-22 porque un HAR sin tokens no permite repetir los requests, y guardar secretos en disco no era aceptable.
+
+### 9.2 Pendientes de Sebastián
+
+Ninguna por ahora.
+
+### 9.3 Para más adelante
+
+- **Distribución:** GitHub o Chrome Web Store. Se decide en T-21. Con `debugger`, conviene contar con una revisión más exigente en la tienda.
+
+## 10. Reglas para el agente
+
+1. Antes de escribir código, lee las secciones 4, 5 y 6 y el ticket que toca.
+2. Trabaja un ticket a la vez. No adelantes código, permisos ni dependencias de otros. Detente al terminar cada fase.
+3. Escribe primero los tests de `core/`.
+4. No agregues dependencias ni permisos fuera de los listados sin preguntar.
+5. No uses datos reales en fixtures ni en tests.
+6. Sigue la regla de comentarios de 4.4.
+7. Si el código existente incumple una regla de 4.3, no lo copies. Corrígelo si está en tu ticket y, si no, infórmalo.
+8. Si una API de Chrome no se comporta como dice este plan, dilo y propón un cambio. No lo rodees en silencio.
+9. Las decisiones con matices se plantean a Sebastián con alternativas, pros, contras y una recomendación. Las sencillas se toman y se anotan en 9.1.
+10. Al cerrar cada ticket, resume qué se hizo, qué quedó pendiente y cómo probarlo a mano.
