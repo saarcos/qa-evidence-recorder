@@ -411,7 +411,7 @@ interface NetworkEntry {
 
 type CapturedBody =
   | { kind: "text"; mimeType: string; text: string; truncated: boolean }
-  | { kind: "omitted"; mimeType: string; reason: "binary" | "too-large" | "unavailable" };
+  | { kind: "omitted"; mimeType: string; reason: "binary" | "too-large" | "unavailable" | "not-recorded" };
 
 interface Bug {
   id: string;
@@ -495,6 +495,7 @@ El README y la pantalla de exportación los advierten:
 - No detecta un secreto enviado con una clave desconocida.
 - No detecta un token opaco que la página imprime en la consola sin nombre, salvo que sea un JWT o vaya tras `Bearer`.
 - No cubre las capturas.
+- Un archivo subido en un formulario se guarda como parte del cuerpo si el envío no pasa de 1 MB. Su contenido solo pasa por las reglas de texto libre.
 
 ## 6. Comportamiento de Chrome
 
@@ -520,6 +521,8 @@ Pruebas con extensiones mínimas en Chrome for Testing 159 sobre Linux. Falta co
 | `storage.session` tras reiniciar el service worker | Conserva los valores. No aparecen en los archivos del perfil |
 | `storage.session` tras cerrar Chrome | Queda vacío |
 | `storage.session` por encima de 10 MB | La escritura falla y no guarda nada de ese lote |
+| Cuerpo de respuesta con un `alert` abierto | No responde hasta cerrarlo. Con `Network.configureDurableMessages` responde al instante |
+| Formularios con archivos y cuerpos `Blob` | No vienen en `requestWillBeSent`. `Network.getRequestPostData` los devuelve, a veces en base64, y se pierden al navegar |
 | `returnByValue` con `window` | Falla. Necesita descripción de texto como alternativa |
 
 ### 6.2 Trampas técnicas
@@ -528,6 +531,7 @@ Pruebas con extensiones mínimas en Chrome for Testing 159 sobre Linux. Falta co
 - **Eventos repetidos.** Al conectar se descartan los mensajes con hora anterior a `startedAt`. Al reconectar, los anteriores al último evento guardado.
 - **Redirecciones.** Llegan como un nuevo `requestWillBeSent` con `redirectResponse`. Cada salto es una entrada propia del HAR.
 - **`ExtraInfo` sin orden fijo.** Puede llegar antes o después del evento principal, o no llegar. La unión espera a ambos sin bloquear el guardado.
+- **Cuerpos grandes.** Un cuerpo de más de 1 MB se omite entero en vez de cortarse, porque un JSON cortado no se puede censurar con la misma seguridad.
 - **Cuerpos que desaparecen.** `configureDurableMessages` es experimental. Si falla, se sigue sin él y el cuerpo queda como `unavailable`.
 - **Desconexión.** Se escucha `onDetach`, la sesión pasa a `interrupted`, se registra un `gap` y el panel ofrece reconectar.
 - **Barra de aviso.** Chrome muestra que la extensión está depurando el navegador. Reduce el alto visible, así que el viewport se mide después de conectar.
@@ -752,37 +756,36 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 
 #### T-08: Captura de red
 
+**Estado:** hecho el 2026-12-22
+
 **Depende de:** T-06
 
 **Qué se construye.** Unión de los eventos de red en `NetworkEntry`, con headers reales, redirecciones y cuerpos de hasta 1 MB.
 
-**Punto de partida**
-
-- `platform/cdp/observations.ts` traduce cada evento de Chrome a una `Observation`. La red necesita un tipo nuevo ahí y en `application/ports.ts`.
-- `EventPipeline.write` aún no acepta `NetworkEntry`. Debe asignarles `seq` con el mismo contador que los eventos y censurarlas con `redactNetworkEntry`.
-- `SessionStore.latestNetworkEntry` ya busca el último salto de un request.
-- `Network.enable` ya se envía al conectar. Falta `Network.configureDurableMessages`.
-- `CdpMethod` solo tipa el nombre del comando. Pedir cuerpos necesita también sus parámetros y su resultado, de `ProtocolMapping.Commands`.
-- Las pruebas en Chromium usan `tests/e2e/session-fixture.ts`, que da comandos a una copia de la extensión porque el panel aún no tiene botones.
-
 **Archivos esperados**
 
+- `src/core/model/network-signal.ts`
 - `src/core/normalize/network.ts`
+- `src/core/normalize/network-request.ts`
+- `src/core/normalize/body.ts`
 - `src/core/normalize/clock.ts`
+- `src/application/network-recorder.ts`
 - `src/platform/cdp/bodies.ts`
 - `tests/unit/normalize/network.test.ts`
+- `tests/unit/application/network-recorder.test.ts`
+- `tests/e2e/network.spec.ts`
 
 **Resultado final.** Cada request de la sesión queda guardado con su estado final.
 
 **Criterios de aceptación**
 
-- [ ] `ExtraInfo` se une aunque llegue antes o después.
-- [ ] Cada redirección es una entrada.
-- [ ] Un request sin terminar al pulsar Stop queda como `pending`.
-- [ ] Un cuerpo no disponible no rompe la sesión.
-- [ ] La contraseña de un login no aparece en IndexedDB ni en `storage.session`.
-- [ ] Un token de la página de prueba no aparece en IndexedDB.
-- [ ] El uso de WebSocket o Server-Sent Events queda anotado en la sesión y aparece en el reporte.
+- [x] `ExtraInfo` se une aunque llegue antes o después.
+- [x] Cada redirección es una entrada.
+- [x] Un request sin terminar al pulsar Stop queda como `pending`.
+- [x] Un cuerpo no disponible no rompe la sesión.
+- [x] La contraseña de un login no aparece en IndexedDB ni en `storage.session`.
+- [x] Un token de la página de prueba no aparece en IndexedDB.
+- [x] El uso de WebSocket o Server-Sent Events queda anotado en la sesión. El reporte lo muestra en T-15.
 
 #### T-09: Panel y mensajes
 
@@ -954,6 +957,7 @@ Al terminar esta fase la extensión ya es usable.
 - [ ] Los `gap` aparecen en la línea de tiempo.
 - [ ] La ventana de cada bug va de 30 s antes a 5 s después y es configurable.
 - [ ] El texto capturado no rompe el Markdown.
+- [ ] El reporte avisa si la página usó WebSocket o Server-Sent Events.
 
 ### Fase 3: plantillas, prompt y scripts
 

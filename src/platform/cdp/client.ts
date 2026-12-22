@@ -1,8 +1,9 @@
 import type { Browser } from "wxt/browser";
 import type { ProtocolMapping } from "devtools-protocol/types/protocol-mapping";
 import type { Clock, DebuggerPort } from "@/application/ports";
+import { readRequestBody, readResponseBody } from "./bodies";
 import { enableCaptureDomains } from "./domains";
-import { observationFrom } from "./observations";
+import { observationsFrom } from "./observations";
 
 export type DebuggerApi = Pick<typeof Browser.debugger, "attach" | "detach" | "sendCommand"> & {
   onDetach: Pick<typeof Browser.debugger.onDetach, "addListener">;
@@ -14,9 +15,13 @@ export interface CdpTarget {
   sessionId?: string;
 }
 
-export type CdpMethod = keyof ProtocolMapping.Commands;
+type Commands = ProtocolMapping.Commands;
 
-export type SendCommand = (target: CdpTarget, method: CdpMethod) => Promise<unknown>;
+export type SendCommand = <Method extends keyof Commands>(
+  target: CdpTarget,
+  method: Method,
+  ...params: Commands[Method]["paramsType"]
+) => Promise<Commands[Method]["returnType"]>;
 
 export class CommandTimeoutError extends Error {
   override readonly name = "CommandTimeoutError";
@@ -52,8 +57,8 @@ export function createCdpClient(
   clock: Clock,
   timeoutMs = COMMAND_TIMEOUT_MS,
 ): DebuggerPort {
-  const send: SendCommand = (target, method) =>
-    withTimeout(method, timeoutMs, api.sendCommand(target, method));
+  const send = ((target, method, params?: Record<string, unknown>) =>
+    withTimeout(method, timeoutMs, api.sendCommand(target, method, params))) as SendCommand;
 
   const attach = (tabId: number) =>
     withTimeout("attach", timeoutMs, api.attach({ tabId }, PROTOCOL_VERSION));
@@ -100,11 +105,16 @@ export function createCdpClient(
       }
     },
 
+    requestBody: (tabId, request) => readRequestBody(send, { tabId }, request),
+
+    responseBody: (tabId, request) => readResponseBody(send, { tabId }, request),
+
     onObserved(listener) {
       api.onEvent.addListener(({ tabId }, method, params) => {
         if (tabId === undefined) return;
-        const observation = observationFrom(method, params, clock.now());
-        if (observation) listener({ tabId, observation });
+        for (const observation of observationsFrom(method, params, clock.now())) {
+          listener({ tabId, observation });
+        }
       });
     },
 

@@ -1,13 +1,19 @@
-import type { EventDraft } from "@/core/model/draft";
+import type { EventDraft, NetworkEntryDraft } from "@/core/model/draft";
 import type { SessionEvent } from "@/core/model/events";
 import type { Session } from "@/core/model/session";
-import { redactEvent, redactSession, type RedactionResult } from "@/core/redaction/redact";
+import {
+  redactEvent,
+  redactNetworkEntry,
+  redactSession,
+  type RedactionResult,
+} from "@/core/redaction/redact";
 import type { Clock, SecretVault, SessionStore } from "./ports";
 
 export interface EvidenceWrite {
   session?: Session;
   drafts?: EventDraft[];
   updatedEvents?: SessionEvent[];
+  networkEntries?: NetworkEntryDraft[];
 }
 
 export interface EventPipeline {
@@ -24,6 +30,7 @@ interface SessionCursor {
   sessionId: string;
   seq: number;
   tokenIds: Map<string, string>;
+  networkSeqs: Map<string, number>;
   failedAt: number | null;
 }
 
@@ -44,7 +51,7 @@ export function createEventPipeline({ store, vault, clock }: PipelineDependencie
     if (cursor?.sessionId !== sessionId) {
       const [seq, tokens] = await Promise.all([store.lastSeq(sessionId), vault.tokens(sessionId)]);
       const tokenIds = new Map(tokens.map(({ id, value }) => [value, id]));
-      cursor = { sessionId, seq, tokenIds, failedAt: null };
+      cursor = { sessionId, seq, tokenIds, networkSeqs: new Map(), failedAt: null };
     }
     return cursor;
   }
@@ -78,13 +85,27 @@ export function createEventPipeline({ store, vault, clock }: PipelineDependencie
       events.push(await redact(redactEvent(event, options)));
     }
 
+    let lastSeq = current.seq + drafts.length;
+    const latestEntries = new Map(
+      writes.flatMap((write) => write.networkEntries ?? []).map((entry) => [entry.id, entry]),
+    );
+    const networkSeqs = new Map<string, number>();
+    const networkEntries = [];
+    for (const entry of latestEntries.values()) {
+      const seq = entry.seq ?? current.networkSeqs.get(entry.id) ?? ++lastSeq;
+      networkSeqs.set(entry.id, seq);
+      networkEntries.push(await redact(redactNetworkEntry({ ...entry, seq }, options)));
+    }
+
     await store.save({
       events,
+      networkEntries,
       ...(session && {
         session: await redact(redactSession(session, options)),
       }),
     });
-    current.seq += drafts.length;
+    current.seq = lastSeq;
+    for (const [id, seq] of networkSeqs) current.networkSeqs.set(id, seq);
     current.failedAt = null;
   }
 
@@ -104,7 +125,9 @@ export function createEventPipeline({ store, vault, clock }: PipelineDependencie
         await save(sessionId, batch);
         for (const { resolve } of batch) resolve();
       } catch (error) {
-        const lostEvidence = batch.some(({ drafts }) => drafts?.length);
+        const lostEvidence = batch.some(
+          ({ drafts, networkEntries }) => drafts?.length || networkEntries?.length,
+        );
         if (cursor?.sessionId === sessionId && lostEvidence) cursor.failedAt ??= clock.now();
         for (const { reject } of batch) reject(error);
       }

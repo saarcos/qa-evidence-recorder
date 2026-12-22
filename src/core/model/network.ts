@@ -3,9 +3,11 @@ export interface Header {
   value: string;
 }
 
+export type OmissionReason = "binary" | "too-large" | "unavailable" | "not-recorded";
+
 export type CapturedBody =
   | { kind: "text"; mimeType: string; text: string; truncated: boolean }
-  | { kind: "omitted"; mimeType: string; reason: "binary" | "too-large" | "unavailable" };
+  | { kind: "omitted"; mimeType: string; reason: OmissionReason };
 
 export interface NetworkTiming {
   blockedMs?: number;
