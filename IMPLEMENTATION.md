@@ -501,14 +501,14 @@ El README y la pantalla de exportación los advierten:
 
 ### 6.1 Comprobado el 2026-12-22
 
-Pruebas con extensiones mínimas en Chrome for Testing 159 sobre Linux. Falta confirmar F12 en un Chrome estable de Windows, con la extensión real en T-09.
+Pruebas con extensiones mínimas en Chrome for Testing 159 sobre Linux. F12 también se confirmó a mano en Chrome estable de Windows, con la extensión real, en T-09.
 
 | Comprobación | Resultado |
 |---|---|
 | Consola, red y clics tras recargar y cambiar de dominio | Siguen llegando |
 | Playwright y `chrome.debugger` en la misma pestaña | Funcionan a la vez |
 | Service worker terminado a la fuerza | La conexión sigue y un evento lo reactiva. Se pierden sus variables |
-| DevTools abierto con F12 durante la grabación | No desconecta. Consola y capturas siguen, aunque la documentación dice que se desconecta. Hay que soportar ambos casos. El viewport cambia de tamaño |
+| DevTools abierto con F12 durante la grabación | No desconecta, tampoco en Windows. Consola y capturas siguen, aunque la documentación dice que se desconecta. Hay que soportar ambos casos. El viewport cambia de tamaño |
 | `alert` o `confirm` abierto | La página se congela. `Runtime.evaluate` y `Page.captureScreenshot` no responden hasta que el usuario lo cierra, y entonces terminan bien |
 | Texto de `alert` y `confirm` | Llega en `Page.javascriptDialogOpening`. La extensión no los cierra ni impide responderlos |
 | Barra de aviso de depuración | Quita 57 px de alto al conectar. Sigue visible al menos 1,5 s después de desconectar |
@@ -789,7 +789,7 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 
 #### T-09: Panel y mensajes
 
-**Estado:** en revisión desde el 2026-12-22, falta la prueba con F12
+**Estado:** hecho el 2026-12-22
 
 **Depende de:** T-06
 
@@ -817,7 +817,7 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 - [x] Una página restringida muestra un mensaje claro.
 - [x] Una sesión interrumpida ofrece reconectar o detener.
 - [x] Un mensaje con forma inválida se rechaza.
-- [ ] Se comprueba F12 a mano en Chrome estable de Windows, ya con los botones del panel.
+- [x] Se comprueba F12 a mano en Chrome estable de Windows, ya con los botones del panel.
 
 #### T-10: HAR y exportación base
 
