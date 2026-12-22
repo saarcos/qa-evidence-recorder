@@ -43,6 +43,7 @@ export default defineConfig(
         "error",
         { terms: ["todo", "fixme", "hack", "xxx", "eslint-disable"], location: "anywhere" },
       ],
+      "no-empty-pattern": ["error", { allowObjectPatternsAsParameters: true }],
       "no-restricted-syntax": [
         "error",
         { selector: "ImportExpression", message: "Use static imports so layer rules apply." },
@@ -56,6 +57,24 @@ export default defineConfig(
     },
   },
   { files: ["**/*.js"], extends: [tseslint.configs.disableTypeChecked] },
+  {
+    files: ["tests/fixtures/app/**/*.js"],
+    languageOptions: {
+      globals: Object.fromEntries(
+        [
+          ...DOM_GLOBALS,
+          "FormData",
+          "addEventListener",
+          "alert",
+          "confirm",
+          "console",
+          "fetch",
+          "history",
+          "location",
+        ].map((name) => [name, "readonly"]),
+      ),
+    },
+  },
   { files: ["src/**/*.tsx"], extends: [reactHooks.configs.flat.recommended] },
   layer(
     "core",

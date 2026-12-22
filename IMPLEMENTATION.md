@@ -320,6 +320,7 @@ Una sola conexión a la pestaña cubre casi todo:
 | Headers reales y cookies | `Network.requestWillBeSentExtraInfo`, `Network.responseReceivedExtraInfo` |
 | Cuerpos | `Network.configureDurableMessages`, `Network.getResponseBody`, `Network.getRequestPostData` |
 | Navegación | `Page.frameNavigated`, `Page.navigatedWithinDocument` |
+| Diálogos | `Page.javascriptDialogOpening`, `Page.javascriptDialogClosed` |
 | Capturas | `Page.captureScreenshot` |
 | Scripts del tester | `Runtime.evaluate` |
 | Pasos | `Runtime.addBinding` con `executionContextName`, y `Page.addScriptToEvaluateOnNewDocument` con `worldName` y `runImmediately` |
@@ -385,6 +386,7 @@ type SessionEvent =
   | (BaseEvent & { type: "step"; action: StepAction; label: string; selector: string; value?: string; url: string })
   | (BaseEvent & { type: "navigation"; url: string; spa: boolean })
   | (BaseEvent & { type: "console"; level: ConsoleLevel; text: string; stack?: string })
+  | (BaseEvent & { type: "dialog"; kind: "alert" | "confirm" | "prompt" | "beforeunload"; message: string; accepted?: boolean; url: string })
   | (BaseEvent & { type: "script"; name?: string; code: string; origin: "panel" | "manual"; result?: string; error?: string; durationMs?: number; url: string })
   | (BaseEvent & { type: "gap"; reason: GapReason; resumedAt?: number });
 
@@ -487,14 +489,17 @@ El README y la pantalla de exportación los advierten:
 
 ### 6.1 Comprobado el 2026-12-22
 
-Prueba con una extensión mínima en Chrome for Testing 159, con los permisos `debugger`, `sidePanel` y `storage`.
+Pruebas con extensiones mínimas en Chrome for Testing 159 sobre Linux. Falta confirmar F12 en un Chrome estable de Windows, con la extensión real en T-06.
 
 | Comprobación | Resultado |
 |---|---|
 | Consola, red y clics tras recargar y cambiar de dominio | Siguen llegando |
 | Playwright y `chrome.debugger` en la misma pestaña | Funcionan a la vez |
 | Service worker terminado a la fuerza | La conexión sigue y un evento lo reactiva. Se pierden sus variables |
-| DevTools abierto durante la grabación, por comando y no con F12 | No desconecta, aunque la documentación dice que sí. Hay que soportar ambos casos |
+| DevTools abierto con F12 durante la grabación | No desconecta. Consola y capturas siguen, aunque la documentación dice que se desconecta. Hay que soportar ambos casos. El viewport cambia de tamaño |
+| `alert` o `confirm` abierto | La página se congela. `Runtime.evaluate` y `Page.captureScreenshot` no responden hasta que el usuario lo cierra, y entonces terminan bien |
+| Texto de `alert` y `confirm` | Llega en `Page.javascriptDialogOpening`. La extensión no los cierra ni impide responderlos |
+| Barra de aviso de depuración | Quita 57 px de alto al conectar. Sigue visible al menos 1,5 s después de desconectar |
 | Contraseña en un login | Llega en claro en el cuerpo del request |
 | `Set-Cookie` | Solo aparece en `responseReceivedExtraInfo` |
 | Cuerpo de respuesta tras navegar a otro dominio | Se pierde. Con `Network.configureDurableMessages` se conserva |
@@ -514,7 +519,8 @@ Prueba con una extensión mínima en Chrome for Testing 159, con los permisos `d
 - **`ExtraInfo` sin orden fijo.** Puede llegar antes o después del evento principal, o no llegar. La unión espera a ambos sin bloquear el guardado.
 - **Cuerpos que desaparecen.** `configureDurableMessages` es experimental. Si falla, se sigue sin él y el cuerpo queda como `unavailable`.
 - **Desconexión.** Se escucha `onDetach`, la sesión pasa a `interrupted`, se registra un `gap` y el panel ofrece reconectar.
-- **Barra de aviso.** Chrome muestra que la extensión está depurando el navegador. Puede reducir el alto visible, así que el viewport se mide después de conectar.
+- **Barra de aviso.** Chrome muestra que la extensión está depurando el navegador. Reduce el alto visible, así que el viewport se mide después de conectar.
+- **Diálogos de la página.** Un `alert` abierto bloquea los comandos. Todo comando tiene un tiempo límite, y marcar un bug con un diálogo abierto guarda su texto y deja la captura pendiente hasta que se cierre.
 - **Páginas restringidas.** `chrome://` y la Chrome Web Store no se pueden depurar. Se muestra un mensaje claro.
 - **Políticas de empresa.** En un Chrome administrado, `attach` puede fallar por política. Se muestra el error de Chrome sin reintentar.
 - **Atajo con el panel cerrado.** `sidePanel.open` exige un gesto del usuario y cambia el ancho de la página. El atajo solo captura, guarda el bug como `draft` y pone un aviso en el ícono.
@@ -565,25 +571,31 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 
 #### T-02: Página de prueba y comprobaciones pendientes
 
+**Estado:** hecho el 2026-12-22
+
 **Depende de:** T-01
 
-**Qué se construye.** Página con errores a propósito, servida en dos orígenes, y las comprobaciones que 6.1 no cubrió. El código de la prueba se descarta y los resultados se escriben en 6.1.
+**Qué se construye.** Mini tienda con pago que falla a propósito, servida en dos sitios (`localhost` y `127.0.0.1`), y las comprobaciones que 6.1 no cubrió. El código de la prueba se descarta y los resultados se escriben en 6.1.
 
 **Archivos esperados**
 
 - `tests/fixtures/app/`
 - `tests/fixtures/server.ts`
+- `tests/fixtures/serve.ts`
+- `playwright.config.ts`
 - `tests/e2e/extension-fixture.ts`
+- `tests/e2e/extension.spec.ts`
+- `tests/e2e/demo-shop.spec.ts`
 - `IMPLEMENTATION.md`
 
 **Resultado final.** Riesgos técnicos cerrados y una página reutilizable para todos los tests E2E.
 
 **Criterios de aceptación**
 
-- [ ] La página produce un error de consola, un 500, una redirección, una navegación SPA, un login y un cambio de dominio.
-- [ ] Se documenta qué pasa al abrir DevTools con F12 en Chrome estable.
-- [ ] Se documenta qué pasa con `alert` y `confirm` durante la grabación.
-- [ ] Se documenta cuánto cambia el viewport por la barra de aviso.
+- [x] La página produce un error de consola, un 500, una redirección, una navegación SPA, un login y un cambio de dominio.
+- [x] Se documenta qué pasa al abrir DevTools con F12 en Chrome 159. La confirmación en Windows pasa a T-06.
+- [x] Se documenta qué pasa con `alert` y `confirm` durante la grabación.
+- [x] Se documenta cuánto cambia el viewport por la barra de aviso.
 
 ### Fase 1: sesión, consola y red
 
@@ -680,13 +692,15 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 - [ ] Terminar el worker a mitad de sesión no pierde lo ya guardado.
 - [ ] Una desconexión deja la sesión en `interrupted` con un `gap`.
 - [ ] Reconectar continúa la misma sesión.
+- [ ] Un comando sin respuesta falla por tiempo límite y no detiene la cola.
+- [ ] Se comprueba F12 a mano en Chrome estable de Windows.
 - [ ] Cien eventos simultáneos se guardan con `seq` sin huecos ni repetidos.
 
-#### T-07: Captura de consola
+#### T-07: Captura de consola y diálogos
 
 **Depende de:** T-06
 
-**Qué se construye.** Conversión de los eventos de consola a texto legible y descarte de los anteriores a Start.
+**Qué se construye.** Conversión de los eventos de consola a texto legible, descarte de los anteriores a Start y registro de `alert`, `confirm` y `prompt` con su texto.
 
 **Archivos esperados**
 
@@ -701,6 +715,7 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 - [ ] Los objetos se muestran con su vista previa, no como `[object Object]`.
 - [ ] Los mensajes anteriores a Start no aparecen.
 - [ ] Reconectar no duplica mensajes.
+- [ ] Un `alert` queda registrado con su texto y sigue pudiéndose cerrar.
 
 #### T-08: Captura de red
 
@@ -849,6 +864,7 @@ Al terminar esta fase la extensión ya es usable.
 - [ ] Con el panel cerrado, el atajo guarda el bug y avisa en el ícono.
 - [ ] Si la captura falla, el bug se guarda igual y lo indica.
 - [ ] Se pueden tomar capturas sueltas.
+- [ ] Con un `alert` abierto, el bug guarda el texto del diálogo y la captura se toma al cerrarlo.
 
 #### T-14: Revisión de la sesión
 
@@ -1102,6 +1118,7 @@ No se empiezan sin aprobación de Sebastián. Se detallan cuando toque.
 - **Captura:** `chrome.debugger` como única fuente. Los content scripts exigirían acceso a sitios y no dan red ni consola completas.
 - **Exportación:** en el panel, sin permiso `downloads`.
 - **Permisos:** se elimina `activeTab` y se adelanta `unlimitedStorage`.
+- **Página de prueba:** una mini tienda propia, elegida por Sebastián frente a un panel de botones porque también sirve como demo del README.
 - **Atajo con el panel cerrado:** guarda el bug sin abrir el panel, para no alterar la captura.
 - **Herramienta de build:** WXT, elegida por Sebastián el 2026-12-22 frente a CRXJS y Vite sin plugin. Sus convenciones documentadas dejan menos espacio para improvisar la estructura. Aún no llega a 1.0, así que su versión se fija y se actualiza a propósito.
 - **Censura:** en disco siempre censurado, tokens reales solo en memoria y elección al exportar el HAR. Las contraseñas se censuran siempre. Elegida por Sebastián el 2026-12-22 porque un HAR sin tokens no permite repetir los requests, y guardar secretos en disco no era aceptable.

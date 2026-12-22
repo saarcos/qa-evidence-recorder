@@ -14,6 +14,8 @@ Extensión de Chrome para QA manual. `IMPLEMENTATION.md` es la fuente de verdad 
 | `npm install` | Instala dependencias y genera los tipos de WXT |
 | `npm run dev` | Abre Chrome con la extensión y recarga los cambios |
 | `npm run build` | Genera `.output/chrome-mv3` |
+| `npm run demo-shop` | Abre la tienda de prueba en `http://localhost:4173` |
+| `npm run test:e2e` | Compila y prueba la extensión en Chromium. La primera vez, ejecuta `npx playwright install chromium` |
 | `npm run check` | Lint, tipos y tests. Debe pasar antes de cerrar un ticket |
 
 ## Reglas que más se olvidan
