@@ -174,3 +174,77 @@ button:focus-visible {
   padding-left: 32px;
   overflow-wrap: anywhere;
 }
+
+.tested,
+.settings {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+
+.tested h3,
+.settings h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+.tested p {
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+
+.settings summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings section {
+  margin-top: 16px;
+}
+
+.fields {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.fields p {
+  margin: 0;
+}
+
+.fields label {
+  display: grid;
+  gap: 4px;
+}
+
+.fields input,
+.fields select {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+.entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entries li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+
+.entries button {
+  flex: none;
+  padding: 4px 12px;
+}

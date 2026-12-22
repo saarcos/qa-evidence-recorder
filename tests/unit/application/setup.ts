@@ -1,9 +1,11 @@
 import "fake-indexeddb/auto";
 import { vi } from "vitest";
+import type { SessionDescriber } from "@/application/describe-session";
 import { createEventPipeline } from "@/application/event-pipeline";
-import type { DebuggerPort, SecretVault } from "@/application/ports";
+import type { DebuggerPort, SecretVault, SettingsStore } from "@/application/ports";
 import { createSessionController } from "@/application/session-controller";
 import type { EventDraft } from "@/core/model/draft";
+import type { Settings } from "@/core/model/settings";
 import type { RecoverableToken } from "@/core/redaction/markers";
 import { createDatabaseConnection } from "@/platform/storage/database";
 import { createSessionStore } from "@/platform/storage/session-store";
@@ -18,6 +20,17 @@ function memoryVault(): SecretVault {
     tokens: (sessionId) => Promise.resolve(saved.get(sessionId) ?? []),
     clear: (sessionId) => {
       saved.delete(sessionId);
+      return Promise.resolve();
+    },
+  };
+}
+
+export function memorySettings(saved: Partial<Settings> = {}): SettingsStore {
+  let current: Settings = { buildRules: [], manualBuilds: {}, redactionKeys: [], ...saved };
+  return {
+    read: () => Promise.resolve(current),
+    save: (changes) => {
+      current = { ...current, ...changes };
       return Promise.resolve();
     },
   };
@@ -39,6 +52,9 @@ function fakeConnection() {
       return Promise.resolve();
     }),
     isConnected: (tabId: number) => Promise.resolve(connected.has(tabId)),
+    identifyPage: () => Promise.reject(new Error("Not described")),
+    pageEnvironment: () => Promise.reject(new Error("Not described")),
+    readBuild: () => Promise.resolve(null),
     requestBody: vi.fn<DebuggerPort["requestBody"]>(unavailableBody),
     responseBody: vi.fn<DebuggerPort["responseBody"]>(unavailableBody),
     onDisconnected: () => undefined,
@@ -52,18 +68,24 @@ export function setup() {
   const store = createSessionStore(createDatabaseConnection(crypto.randomUUID()));
   const vault = memoryVault();
   const connection = fakeConnection();
+  const settings = memorySettings();
+  const describer = {
+    version: vi.fn<SessionDescriber["version"]>(() => Promise.resolve(null)),
+    environment: vi.fn<SessionDescriber["environment"]>(() => Promise.resolve(null)),
+  };
   const startWorker = () => {
-    const pipeline = createEventPipeline({ store, vault, clock });
+    const pipeline = createEventPipeline({ store, vault, settings, clock });
     const controller = createSessionController({
       connection,
       store,
       vault,
       pipeline,
+      describer,
       clock,
     });
     return { pipeline, controller };
   };
-  return { store, vault, connection, startWorker, ...startWorker() };
+  return { store, vault, settings, describer, connection, startWorker, ...startWorker() };
 }
 
 export const consoleDraft = (text: string, at = 1_000): EventDraft => ({

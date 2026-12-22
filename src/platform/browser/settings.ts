@@ -1,0 +1,13 @@
+import type { Browser } from "wxt/browser";
+import type { SettingsStore } from "@/application/ports";
+import { parseSettings } from "@/core/model/settings";
+
+export type SettingsArea = Pick<Browser.storage.StorageArea, "get" | "set">;
+
+export function createSettingsStore(area: SettingsArea): SettingsStore {
+  return {
+    read: async () =>
+      parseSettings(await area.get(["buildRules", "manualBuilds", "redactionKeys"])),
+    save: (changes) => area.set({ ...changes }),
+  };
+}

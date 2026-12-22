@@ -7,7 +7,9 @@ import {
   type UncapturedChannel,
 } from "@/core/model/session";
 import type { SessionError } from "@/core/model/session-command";
+import { manualBuild } from "@/core/normalize/build";
 import { deleteSession } from "./delete-session";
+import type { SessionDescriber } from "./describe-session";
 import type { EventPipeline, EvidenceWrite } from "./event-pipeline";
 import { createNetworkRecorder } from "./network-recorder";
 import {
@@ -27,6 +29,7 @@ export interface SessionController {
   start: (tabId: number) => Promise<SessionResult>;
   stop: () => Promise<SessionResult>;
   reconnect: (tabId: number) => Promise<SessionResult>;
+  setBuild: (sessionId: string, value: string) => Promise<SessionResult>;
   recover: () => Promise<void>;
   capture: (observed: TabObservation) => Promise<void>;
   handleDisconnection: (disconnection: Disconnection) => Promise<void>;
@@ -37,6 +40,7 @@ interface ControllerDependencies {
   store: SessionStore;
   vault: SecretVault;
   pipeline: EventPipeline;
+  describer: SessionDescriber;
   clock: Clock;
 }
 
@@ -47,6 +51,7 @@ export function createSessionController({
   store,
   vault,
   pipeline,
+  describer,
   clock,
 }: ControllerDependencies): SessionController {
   const inOrder = createSerialQueue();
@@ -94,6 +99,27 @@ export function createSessionController({
     await save({ ...session, uncapturedChannels: [...session.uncapturedChannels, channel] });
   }
 
+  async function addTo({ id, tabId }: Session, details: Partial<Session> | null): Promise<void> {
+    if (!details) return;
+    await inOrder(async () => {
+      const session = await activeSession();
+      if (session?.id !== id || session.tabId !== tabId) return;
+      const build = session.build.source === "manual" ? session.build : details.build;
+      await save({ ...session, ...details, ...(build && { build }) });
+    });
+  }
+
+  async function describeIfNeeded(session: Session | null): Promise<void> {
+    if (session?.status !== "recording" || session.tabId === null || session.environment) return;
+    const { tabId } = session;
+    await Promise.all([
+      describer.version(tabId).then((version) => addTo(session, version)),
+      describer
+        .environment(tabId)
+        .then((environment) => addTo(session, environment && { environment })),
+    ]);
+  }
+
   async function closeDialog(sessionId: string, accepted: boolean): Promise<void> {
     await pipeline.write(sessionId, {});
     const dialog = (await store.events(sessionId)).findLast(
@@ -104,8 +130,8 @@ export function createSessionController({
   }
 
   return {
-    start: (tabId) =>
-      inOrder(async () => {
+    async start(tabId) {
+      const result = await inOrder<SessionResult>(async () => {
         const active = await activeSession();
         if (active) {
           return {
@@ -133,7 +159,10 @@ export function createSessionController({
         const recording = advance(session, "connected");
         if (recording.ok) await save(recording.session);
         return recording;
-      }),
+      });
+      if (result.ok) void describeIfNeeded(result.session);
+      return result;
+    },
 
     stop: () =>
       inOrder(async () => {
@@ -150,8 +179,8 @@ export function createSessionController({
         return { ok: true, session: ended };
       }),
 
-    reconnect: (tabId) =>
-      inOrder(async () => {
+    async reconnect(tabId) {
+      const result = await inOrder<SessionResult>(async () => {
         const session = await activeSession();
         if (!session) return invalid("idle", "reconnected");
         const next = advance(session, "reconnected");
@@ -166,10 +195,23 @@ export function createSessionController({
           updatedEvents: gap ? [{ ...gap, resumedAt: clock.now() }] : [],
         });
         return { ok: true, session: resumed };
+      });
+      if (result.ok) void describeIfNeeded(result.session);
+      return result;
+    },
+
+    setBuild: (sessionId, value) =>
+      inOrder(async () => {
+        const active = await activeSession();
+        const session = active?.id === sessionId ? active : await store.session(sessionId);
+        if (!session) return { ok: false, error: { type: "session-missing" } };
+        const described = { ...session, build: manualBuild(value) };
+        await save(described);
+        return { ok: true, session: described };
       }),
 
-    recover: () =>
-      inOrder(async () => {
+    async recover() {
+      await inOrder(async () => {
         const session = await activeSession();
         if (!session || session.status === "interrupted") return;
         const { tabId } = session;
@@ -180,7 +222,9 @@ export function createSessionController({
         }
         if (tabId !== null && (await connection.isConnected(tabId))) return;
         await interrupt(session, "worker-restarted");
-      }),
+      });
+      void inOrder(activeSession).then(describeIfNeeded);
+    },
 
     async capture({ tabId, observation }) {
       const sessionId = await inOrder(async () => {

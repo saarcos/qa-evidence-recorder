@@ -51,9 +51,14 @@ Se usa panel lateral y no popup porque el popup se cierra al hacer clic en la p�
 
 1. Regla configurada para ese dominio: selector CSS, variable global o endpoint del mismo origen (por ejemplo `/version.json`).
 2. `<meta>` con nombre `version`, `build`, `commit` o `release`.
-3. Campo manual, que se recuerda por dominio.
+3. Campo manual, que se recuerda por dominio. La vez siguiente se sugiere y solo se guarda si el usuario lo confirma.
 
 Si no hay dato, el reporte dice `Not detected`. No se adivina.
+
+- El dominio incluye el puerto, y cada dominio tiene una sola regla.
+- La versión corresponde a la página abierta al pulsar Start. No se vuelve a buscar al navegar.
+- De un endpoint JSON se lee `version`, `build`, `commit` o `release`, o el campo que indique la regla.
+- El valor manual se puede escribir durante la grabación o después de detenerla.
 
 **Resumen.** Se calcula sin IA: duración, cantidad de bugs por severidad, errores de consola agrupados y requests fallidos.
 
@@ -282,7 +287,7 @@ tests/
 
 ESLint comprueba esta tabla y falla el build si se incumple. La interfaz recibe sus dependencias desde `entrypoints/sidepanel`, no importa `platform`.
 
-Un puerto se crea solo si tiene dos implementaciones reales, contando el doble en memoria de los tests. Los puertos del MVP son `DebuggerPort`, `SessionStore`, `SecretVault` y `Clock`.
+Un puerto se crea solo si tiene dos implementaciones reales, contando el doble en memoria de los tests. Los puertos del MVP son `DebuggerPort`, `SessionStore`, `SecretVault`, `SettingsStore` y `Clock`.
 
 ### 4.3 Reglas de arquitectura
 
@@ -374,6 +379,7 @@ interface Session {
   schemaVersion: number;
   status: SessionStatus;
   tabId: number | null;
+  site?: string;
   startedAt: number;
   endedAt?: number;
   environment: Environment | null;
@@ -445,7 +451,8 @@ interface Screenshot {
 - Las entradas de red van en su propio almacén porque cambian después de crearse. Los eventos son inmutables, salvo la edición manual de un paso.
 - Una redirección comparte `requestId`, así que la clave es `sessionId + requestId + hop`.
 - Un bug nace como `draft` al marcarlo, antes de pedir el título. Cerrar el panel no lo pierde.
-- `environment` es `null` hasta que se lee, en T-12.
+- `environment` es `null` hasta que se lee, poco después de conectar. Si la lectura falla, la grabación sigue y se reintenta al reconectar.
+- `site` es el dominio con puerto de la página inicial.
 - Un lote se guarda completo o no se guarda. Si falla, el error llega a quien llamó.
 - Las migraciones de IndexedDB viven en `platform/storage/migrations.ts`, una función por versión.
 
@@ -532,6 +539,9 @@ Pruebas con extensiones mínimas en Chrome for Testing 159 sobre Linux. F12 tamb
 | Iframes de otro dominio | `Target.setAutoAttach` con el filtro `iframe` avisa de los que ya existen y de los nuevos |
 | `Page.navigatedWithinDocument` | Llega también para los iframes del mismo sitio y no dice cuál es el marco principal. Hay que compararlo con `Page.getFrameTree` |
 | `returnByValue` con `window` | Falla. Necesita descripción de texto como alternativa |
+| Tamaño de la ventana al conectar | La barra de aviso lo reduce unos 150 ms después de conectar, no al instante. Se espera a que deje de cambiar, con un límite de 1 s |
+| `fetch` desde un mundo aislado | Aparece en `Network`, y sus fallos en `Log`. Se reconoce por el `sourceURL` del script y se descarta |
+| CSP de la página en un mundo aislado | También bloquea el `fetch` de la extensión. En ese caso la regla no da valor y se usa el `<meta>` |
 
 ### 6.2 Trampas técnicas
 
@@ -905,20 +915,30 @@ El recorder se prueba en Chromium y no con un DOM simulado: así no hace falta o
 
 **Archivos esperados**
 
+- `src/core/model/settings.ts`
+- `src/core/normalize/build.ts`
+- `src/core/normalize/environment.ts`
+- `src/application/describe-session.ts`
 - `src/platform/cdp/environment.ts`
+- `src/platform/cdp/own-traffic.ts`
+- `src/platform/browser/describe-browser.ts`
 - `src/platform/browser/settings.ts`
+- `src/ui/session/BuildVersion.tsx`
 - `src/ui/settings/BuildRules.tsx`
 - `src/ui/settings/RedactionKeys.tsx`
 - `tests/unit/environment.test.ts`
+- `tests/unit/application/describe-session.test.ts`
+- `tests/e2e/environment.spec.ts`
 
 **Resultado final.** Cada sesión indica dónde se probó y qué versión.
 
 **Criterios de aceptación**
 
-- [ ] El viewport se mide después de conectar.
-- [ ] Sin dato, se muestra `Not detected`.
-- [ ] El valor manual se recuerda por dominio.
-- [ ] Una clave agregada en ajustes se aplica al grabar y al exportar sesiones anteriores.
+- [x] El viewport se mide después de conectar.
+- [x] Sin dato, se muestra `Not detected`.
+- [x] El valor manual se recuerda por dominio y se confirma en cada sesión.
+- [x] La consulta al endpoint no aparece en la evidencia.
+- [x] Una clave agregada en ajustes se aplica al grabar y al exportar sesiones anteriores.
 
 #### T-13: Marcar bug y capturar
 
@@ -1226,6 +1246,7 @@ No se empiezan sin aprobación de Sebastián. Se detallan cuando toque.
 - **Flujo de Git:** una rama y un PR por ticket con CI, elegido por Sebastián el 2026-12-22.
 - **Tipos de CDP:** los oficiales de `devtools-protocol`, elegidos por Sebastián el 2026-12-22 frente a escribirlos a mano. ESLint impide usarlos fuera de A9.
 - **Pruebas del almacenamiento:** base simulada con `fake-indexeddb`, elegida por Sebastián el 2026-12-22.
+- **Versión manual:** se sugiere la última usada en ese dominio y se confirma en cada sesión, elegido por Sebastián el 2026-12-22 para no reportar una versión desactualizada.
 - **Atajo con el panel cerrado:** guarda el bug sin abrir el panel, para no alterar la captura.
 - **Herramienta de build:** WXT, elegida por Sebastián el 2026-12-22 frente a CRXJS y Vite sin plugin. Sus convenciones documentadas dejan menos espacio para improvisar la estructura. Aún no llega a 1.0, así que su versión se fija y se actualiza a propósito.
 - **Censura:** en disco siempre censurado, tokens reales solo en memoria y elección al exportar el HAR. Las contraseñas se censuran siempre. Elegida por Sebastián el 2026-12-22 porque un HAR sin tokens no permite repetir los requests, y guardar secretos en disco no era aceptable.

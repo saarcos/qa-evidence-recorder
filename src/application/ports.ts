@@ -3,7 +3,9 @@ import type { EventDraft } from "@/core/model/draft";
 import type { GapReason, NavigationEvent, SessionEvent, StepEvent } from "@/core/model/events";
 import type { CapturedBody, NetworkEntry } from "@/core/model/network";
 import type { NetworkSignal } from "@/core/model/network-signal";
+import type { Environment } from "@/core/model/environment";
 import type { Session, UncapturedChannel } from "@/core/model/session";
+import type { BuildSource, Settings } from "@/core/model/settings";
 import type { RecoverableToken } from "@/core/redaction/markers";
 import type { Redacted } from "@/core/redaction/redact";
 
@@ -75,6 +77,20 @@ export interface BodyRequest {
   mimeType: string;
 }
 
+export type PageEnvironment = Omit<Environment, "browser" | "operatingSystem" | "zoom">;
+
+export interface PageIdentity {
+  site: string;
+  metaBuild: string | null;
+}
+
+export type BrowserDescription = Pick<Environment, "browser" | "operatingSystem" | "zoom">;
+
+export interface SettingsStore {
+  read: () => Promise<Settings>;
+  save: (changes: Partial<Settings>) => Promise<void>;
+}
+
 export class RestrictedPageError extends Error {
   override readonly name = "RestrictedPageError";
 }
@@ -83,6 +99,9 @@ export interface DebuggerPort {
   connect: (tabId: number) => Promise<void>;
   disconnect: (tabId: number) => Promise<void>;
   isConnected: (tabId: number) => Promise<boolean>;
+  identifyPage: (tabId: number) => Promise<PageIdentity>;
+  pageEnvironment: (tabId: number) => Promise<PageEnvironment>;
+  readBuild: (tabId: number, source: BuildSource) => Promise<string | null>;
   requestBody: (tabId: number, request: BodyRequest) => Promise<CapturedBody>;
   responseBody: (tabId: number, request: BodyRequest) => Promise<CapturedBody>;
   onDisconnected: (listener: (disconnection: Disconnection) => void) => void;

@@ -5,6 +5,7 @@ import { createSessionExporter } from "@/application/export-session";
 import { createSessionMonitor } from "@/application/session-monitor";
 import { activeTabId } from "@/platform/browser/active-tab";
 import { downloadZip } from "@/platform/browser/download";
+import { createSettingsStore } from "@/platform/browser/settings";
 import { createSessionClient } from "@/platform/messaging/client";
 import { createDatabaseConnection } from "@/platform/storage/database";
 import { createSecretVault } from "@/platform/storage/secret-vault";
@@ -22,9 +23,11 @@ const monitor = createSessionMonitor({
   onSessionChanged: client.onSessionChanged,
 });
 const { name, version } = browser.runtime.getManifest();
+const settings = createSettingsStore(browser.storage.local);
 const exporter = createSessionExporter({
   store,
   vault: createSecretVault(browser.storage.session),
+  settings,
   creator: { name, version },
 });
 void monitor.start();
@@ -36,6 +39,7 @@ createRoot(container).render(
       send={client.send}
       activeTabId={activeTabId}
       exporter={exporter}
+      settings={settings}
       download={downloadZip}
     />
   </StrictMode>,

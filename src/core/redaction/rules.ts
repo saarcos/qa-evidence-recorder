@@ -59,6 +59,8 @@ function matches(words: string[], compact: string, terms: KeyTerms): boolean {
   );
 }
 
+export const isUsableKey = (key: string) => wordsOf(key).length > 0;
+
 export type KeyClassifier = (key: string) => Sensitivity | null;
 
 export function createKeyClassifier(extraKeys: readonly string[] = []): KeyClassifier {

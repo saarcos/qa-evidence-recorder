@@ -6,6 +6,8 @@ export function errorMessage(error: CommandError): string {
       return "Chrome does not allow recording this page. Open a website and try again.";
     case "session-active":
       return "A session is already being recorded. Stop it before starting another one.";
+    case "session-missing":
+      return "This session no longer exists.";
     case "invalid-transition":
       return "That action is not available in the current state of the session.";
     case "connection-failed":

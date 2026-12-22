@@ -24,6 +24,7 @@ export interface Session {
   schemaVersion: number;
   status: SessionStatus;
   tabId: number | null;
+  site?: string;
   startedAt: number;
   endedAt?: number;
   environment: Environment | null;
