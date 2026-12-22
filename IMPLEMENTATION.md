@@ -203,7 +203,7 @@ La línea de tiempo muestra pasos, scripts, bugs, errores y requests fallidos. L
 
 ## 4. Arquitectura
 
-**Stack:** TypeScript estricto, React, WXT sobre Vite, `fflate` (zip), `idb` (IndexedDB), Vitest y Playwright.
+**Stack:** TypeScript estricto, React, WXT sobre Vite, `fflate` (zip), `idb` (IndexedDB), Vitest, `fake-indexeddb` (solo tests) y Playwright.
 
 - TypeScript se fija por debajo de 6.1 mientras `typescript-eslint` no admita versiones mayores (la 8.77 exige `<6.1.0`).
 - Las versiones exactas quedan fijadas en el lockfile desde T-01.
@@ -250,6 +250,7 @@ src/
 ├── application/            casos de uso y puertos
 │   ├── ports.ts
 │   ├── session-controller.ts
+│   ├── delete-session.ts
 │   ├── event-pipeline.ts
 │   ├── mark-bug.ts
 │   ├── run-script.ts
@@ -439,6 +440,7 @@ interface Screenshot {
 - Las entradas de red van en su propio almacén porque cambian después de crearse. Los eventos son inmutables, salvo la edición manual de un paso.
 - Una redirección comparte `requestId`, así que la clave es `sessionId + requestId + hop`.
 - Un bug nace como `draft` al marcarlo, antes de pedir el título. Cerrar el panel no lo pierde.
+- Un lote se guarda completo o no se guarda. Si falla, el error llega a quien llamó.
 - Las migraciones de IndexedDB viven en `platform/storage/migrations.ts`, una función por versión.
 
 ## 5. Censura
@@ -659,13 +661,16 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 
 #### T-05: Almacenamiento
 
+**Estado:** hecho el 2026-12-22
+
 **Depende de:** T-03, T-04
 
-**Qué se construye.** Esquema de IndexedDB con almacenes para sesiones, eventos, red, bugs y capturas, y las implementaciones de `SessionStore` y `SecretVault`.
+**Qué se construye.** Esquema de IndexedDB con almacenes para sesiones, eventos, red, bugs y capturas, las implementaciones de `SessionStore` y `SecretVault`, y el caso de uso que borra una sesión en ambos.
 
 **Archivos esperados**
 
 - `src/application/ports.ts`
+- `src/application/delete-session.ts`
 - `src/platform/storage/database.ts`
 - `src/platform/storage/migrations.ts`
 - `src/platform/storage/session-store.ts`
@@ -676,11 +681,11 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 
 **Criterios de aceptación**
 
-- [ ] Escribe un lote en una sola transacción.
-- [ ] Borrar una sesión borra todo lo asociado, incluidos sus tokens en memoria.
-- [ ] Un token repetido se guarda una sola vez.
-- [ ] Con `storage.session` llena, la grabación continúa.
-- [ ] Un error de escritura llega a quien llamó.
+- [x] Escribe un lote en una sola transacción.
+- [x] Borrar una sesión borra todo lo asociado, incluidos sus tokens en memoria.
+- [x] Un token repetido se guarda una sola vez.
+- [x] Con `storage.session` llena, la grabación continúa.
+- [x] Un error de escritura llega a quien llamó.
 
 #### T-06: Cliente CDP y control de sesión
 
@@ -1133,6 +1138,7 @@ No se empiezan sin aprobación de Sebastián. Se detallan cuando toque.
 - **Permisos:** se elimina `activeTab` y se adelanta `unlimitedStorage`.
 - **Página de prueba:** una mini tienda propia, elegida por Sebastián frente a un panel de botones porque también sirve como demo del README.
 - **Flujo de Git:** una rama y un PR por ticket con CI, elegido por Sebastián el 2026-12-22.
+- **Pruebas del almacenamiento:** base simulada con `fake-indexeddb`, elegida por Sebastián el 2026-12-22.
 - **Atajo con el panel cerrado:** guarda el bug sin abrir el panel, para no alterar la captura.
 - **Herramienta de build:** WXT, elegida por Sebastián el 2026-12-22 frente a CRXJS y Vite sin plugin. Sus convenciones documentadas dejan menos espacio para improvisar la estructura. Aún no llega a 1.0, así que su versión se fija y se actualiza a propósito.
 - **Censura:** en disco siempre censurado, tokens reales solo en memoria y elección al exportar el HAR. Las contraseñas se censuran siempre. Elegida por Sebastián el 2026-12-22 porque un HAR sin tokens no permite repetir los requests, y guardar secretos en disco no era aceptable.
