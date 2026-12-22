@@ -1,0 +1,68 @@
+import "fake-indexeddb/auto";
+import { vi } from "vitest";
+import { createEventPipeline } from "@/application/event-pipeline";
+import type { DebuggerPort, SecretVault } from "@/application/ports";
+import { createSessionController } from "@/application/session-controller";
+import type { EventDraft } from "@/core/model/draft";
+import type { RecoverableToken } from "@/core/redaction/markers";
+import { createDatabaseConnection } from "@/platform/storage/database";
+import { createSessionStore } from "@/platform/storage/session-store";
+
+function memoryVault(): SecretVault {
+  const saved = new Map<string, RecoverableToken[]>();
+  return {
+    add: (sessionId, tokens) => {
+      saved.set(sessionId, [...(saved.get(sessionId) ?? []), ...tokens]);
+      return Promise.resolve({ unstoredIds: [] });
+    },
+    tokens: (sessionId) => Promise.resolve(saved.get(sessionId) ?? []),
+    clear: (sessionId) => {
+      saved.delete(sessionId);
+      return Promise.resolve();
+    },
+  };
+}
+
+function fakeConnection() {
+  const connected = new Set<number>();
+  return {
+    connected,
+    connect: vi.fn<DebuggerPort["connect"]>((tabId) => {
+      connected.add(tabId);
+      return Promise.resolve();
+    }),
+    disconnect: vi.fn<DebuggerPort["disconnect"]>((tabId) => {
+      connected.delete(tabId);
+      return Promise.resolve();
+    }),
+    isConnected: (tabId: number) => Promise.resolve(connected.has(tabId)),
+    onDisconnected: () => undefined,
+  };
+}
+
+export function setup() {
+  let time = 1_000;
+  const clock = { now: () => ++time };
+  const store = createSessionStore(createDatabaseConnection(crypto.randomUUID()));
+  const vault = memoryVault();
+  const connection = fakeConnection();
+  const startWorker = () => {
+    const pipeline = createEventPipeline({ store, vault, clock });
+    const controller = createSessionController({
+      connection,
+      store,
+      vault,
+      pipeline,
+      clock,
+    });
+    return { pipeline, controller };
+  };
+  return { store, vault, connection, startWorker, ...startWorker() };
+}
+
+export const consoleDraft = (text: string): EventDraft => ({
+  type: "console",
+  at: 1_000,
+  level: "log",
+  text,
+});

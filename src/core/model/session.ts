@@ -26,7 +26,7 @@ export interface Session {
   tabId: number | null;
   startedAt: number;
   endedAt?: number;
-  environment: Environment;
+  environment: Environment | null;
   uncapturedChannels: UncapturedChannel[];
   build: Build;
 }

@@ -1,0 +1,43 @@
+import { browser } from "wxt/browser";
+import { startBackground } from "@/entrypoints/background/start";
+
+export type HarnessRequest =
+  | { type: "start" | "reconnect"; tabId: number }
+  | { type: "stop" | "sessions" | "worker-id" }
+  | { type: "log"; sessionId: string; texts: string[] }
+  | { type: "events"; sessionId: string };
+
+const workerId = crypto.randomUUID();
+const { controller, pipeline, store } = startBackground();
+
+function handle(request: HarnessRequest): Promise<unknown> {
+  switch (request.type) {
+    case "start":
+      return controller.start(request.tabId);
+    case "reconnect":
+      return controller.reconnect(request.tabId);
+    case "stop":
+      return controller.stop();
+    case "sessions":
+      return store.sessions();
+    case "worker-id":
+      return Promise.resolve(workerId);
+    case "events":
+      return store.events(request.sessionId);
+    case "log":
+      return Promise.all(
+        request.texts.map((text) =>
+          pipeline.write(request.sessionId, {
+            drafts: [{ type: "console", at: Date.now(), level: "log", text }],
+          }),
+        ),
+      );
+  }
+}
+
+browser.runtime.onMessage.addListener((request: HarnessRequest, _sender, respond) => {
+  handle(request).then(respond, (error: unknown) => {
+    respond({ harnessError: String(error) });
+  });
+  return true;
+});

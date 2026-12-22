@@ -2,9 +2,10 @@ import { fileURLToPath } from "node:url";
 import { test as base, chromium, type BrowserContext, type Worker } from "@playwright/test";
 import { startShopFixture, type ShopFixture } from "../fixtures/server.ts";
 
-const EXTENSION_PATH = fileURLToPath(new URL("../../.output/chrome-mv3", import.meta.url));
+export const EXTENSION_PATH = fileURLToPath(new URL("../../.output/chrome-mv3", import.meta.url));
 
 interface ExtensionFixtures {
+  extensionPath: string;
   context: BrowserContext;
   serviceWorker: Worker;
   extensionId: string;
@@ -23,13 +24,13 @@ export const test = base.extend<ExtensionFixtures, SharedFixtures>({
     },
     { scope: "worker" },
   ],
-  context: async ({}, use) => {
+  extensionPath: async ({}, use) => {
+    await use(EXTENSION_PATH);
+  },
+  context: async ({ extensionPath }, use) => {
     const context = await chromium.launchPersistentContext("", {
       channel: "chromium",
-      args: [
-        `--disable-extensions-except=${EXTENSION_PATH}`,
-        `--load-extension=${EXTENSION_PATH}`,
-      ],
+      args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
     });
     await use(context);
     await context.close();

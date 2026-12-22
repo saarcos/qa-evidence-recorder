@@ -237,7 +237,7 @@ El zip se arma en el panel porque un service worker no tiene `URL.createObjectUR
 ```
 src/
 ├── entrypoints/            arranque: crea dependencias y registra listeners
-│   ├── background.ts
+│   ├── background/         index.ts arranca, start.ts une las piezas
 │   ├── recorder.ts
 │   └── sidepanel/
 ├── core/                   lógica pura, sin chrome.*, DOM ni IndexedDB
@@ -288,7 +288,7 @@ Cada regla existe para evitar un antipatrón concreto. Un cambio que necesite ro
 | # | Regla | Antipatrón que evita |
 |---|---|---|
 | A1 | IndexedDB es la fuente de verdad. La memoria del service worker solo guarda cachés que se puedan reconstruir. La única excepción son los tokens de 5.2, que se pueden perder sin dañar la sesión | Sesión perdida cuando Chrome apaga el worker |
-| A2 | Los listeners de Chrome se registran de forma síncrona en el primer nivel de `background.ts` | Eventos perdidos al reactivarse el worker |
+| A2 | Los listeners de Chrome se registran de forma síncrona al arrancar `entrypoints/background`, antes de cualquier `await` | Eventos perdidos al reactivarse el worker |
 | A3 | Solo el service worker escribe datos de sesión. El panel envía comandos | Escrituras cruzadas entre panel y worker |
 | A4 | Todo evento pasa por una única cola en serie, que asigna `seq` y escribe por lotes | Carreras entre handlers asíncronos y orden inestable |
 | A5 | El almacén solo acepta `Redacted<T>`, y solo `core/redaction` puede crear ese tipo | Una ruta nueva que guarde un token sin censurar |
@@ -342,6 +342,8 @@ idle ──start──► starting ──conectado──► recording ──stop
 - Solo puede haber una sesión en `starting`, `recording` o `interrupted`.
 - Al arrancar, el service worker ejecuta `recover()`. Si hay una sesión en `recording`, envía un comando de prueba a la pestaña. Si responde, continúa. Si no, pasa a `interrupted` y registra un `gap`.
 - Un cierre de pestaña también lleva a `interrupted`. El usuario puede detener la sesión o continuarla en otra pestaña.
+- Los comandos a Chrome y la escritura de evidencia usan colas distintas, para que un comando lento no retrase el guardado.
+- Si falla la escritura de eventos, el siguiente lote empieza con un `gap` de tipo `write-failed`.
 - El `tabId` cambia al reiniciar Chrome, así que nunca se usa como identidad de la sesión.
 
 ### 4.7 Permisos
@@ -371,7 +373,7 @@ interface Session {
   tabId: number | null;
   startedAt: number;
   endedAt?: number;
-  environment: Environment;
+  environment: Environment | null;
   uncapturedChannels: ("websocket" | "eventsource" | "cross-origin-iframe")[];
   build: { value: string | null; source: "rule" | "meta" | "manual" | "none" };
 }
@@ -440,6 +442,7 @@ interface Screenshot {
 - Las entradas de red van en su propio almacén porque cambian después de crearse. Los eventos son inmutables, salvo la edición manual de un paso.
 - Una redirección comparte `requestId`, así que la clave es `sessionId + requestId + hop`.
 - Un bug nace como `draft` al marcarlo, antes de pedir el título. Cerrar el panel no lo pierde.
+- `environment` es `null` hasta que se lee, en T-12.
 - Un lote se guarda completo o no se guarda. Si falla, el error llega a quien llamó.
 - Las migraciones de IndexedDB viven en `platform/storage/migrations.ts`, una función por versión.
 
@@ -496,7 +499,7 @@ El README y la pantalla de exportación los advierten:
 
 ### 6.1 Comprobado el 2026-12-22
 
-Pruebas con extensiones mínimas en Chrome for Testing 159 sobre Linux. Falta confirmar F12 en un Chrome estable de Windows, con la extensión real en T-06.
+Pruebas con extensiones mínimas en Chrome for Testing 159 sobre Linux. Falta confirmar F12 en un Chrome estable de Windows, con la extensión real en T-09.
 
 | Comprobación | Resultado |
 |---|---|
@@ -600,7 +603,7 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 **Criterios de aceptación**
 
 - [x] La página produce un error de consola, un 500, una redirección, una navegación SPA, un login y un cambio de dominio.
-- [x] Se documenta qué pasa al abrir DevTools con F12 en Chrome 159. La confirmación en Windows pasa a T-06.
+- [x] Se documenta qué pasa al abrir DevTools con F12 en Chrome 159. La confirmación en Windows pasa a T-09.
 - [x] Se documenta qué pasa con `alert` y `confirm` durante la grabación.
 - [x] Se documenta cuánto cambia el viewport por la barra de aviso.
 
@@ -689,6 +692,8 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 
 #### T-06: Cliente CDP y control de sesión
 
+**Estado:** hecho el 2026-12-22
+
 **Depende de:** T-02, T-05
 
 **Qué se construye.** Cliente tipado sobre `chrome.debugger`, `SessionController`, cola en serie y `recover()`.
@@ -699,19 +704,23 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 - `src/platform/cdp/domains.ts`
 - `src/application/session-controller.ts`
 - `src/application/event-pipeline.ts`
-- `src/entrypoints/background.ts`
+- `src/application/serial-queue.ts`
+- `src/core/model/draft.ts`
+- `src/entrypoints/background/`
 - `tests/unit/application/`
+- `tests/unit/cdp/`
+- `tests/e2e/session.spec.ts`
+- `tests/fixtures/session-harness/`
 
 **Resultado final.** Start conecta, Stop desconecta y la sesión sobrevive a la muerte del service worker.
 
 **Criterios de aceptación**
 
-- [ ] Terminar el worker a mitad de sesión no pierde lo ya guardado.
-- [ ] Una desconexión deja la sesión en `interrupted` con un `gap`.
-- [ ] Reconectar continúa la misma sesión.
-- [ ] Un comando sin respuesta falla por tiempo límite y no detiene la cola.
-- [ ] Se comprueba F12 a mano en Chrome estable de Windows.
-- [ ] Cien eventos simultáneos se guardan con `seq` sin huecos ni repetidos.
+- [x] Terminar el worker a mitad de sesión no pierde lo ya guardado.
+- [x] Una desconexión deja la sesión en `interrupted` con un `gap`.
+- [x] Reconectar continúa la misma sesión.
+- [x] Un comando sin respuesta falla por tiempo límite y no detiene la cola.
+- [x] Cien eventos simultáneos se guardan con `seq` sin huecos ni repetidos.
 
 #### T-07: Captura de consola y diálogos
 
@@ -781,6 +790,7 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 - [ ] Una página restringida muestra un mensaje claro.
 - [ ] Una sesión interrumpida ofrece reconectar o detener.
 - [ ] Un mensaje con forma inválida se rechaza.
+- [ ] Se comprueba F12 a mano en Chrome estable de Windows, ya con los botones del panel.
 
 #### T-10: HAR y exportación base
 
