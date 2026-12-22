@@ -530,7 +530,7 @@ Fuentes: [chrome.debugger](https://developer.chrome.com/docs/extensions/referenc
 
 ## 7. Tickets de implementación
 
-Se trabaja un ticket a la vez, en orden. Un ticket termina con sus criterios cumplidos, `npm run check` en verde y un commit. Al cerrar cada fase se para para revisión.
+Se trabaja un ticket a la vez, en orden, cada uno en su rama y con su pull request hacia `main`. Un ticket termina con sus criterios cumplidos, los checks `check` y `e2e` en verde y el PR fusionado por Sebastián. El PR explica qué se hizo y por qué. Al cerrar cada fase se para para revisión.
 
 ### Fase 0: base y prueba técnica
 
@@ -1007,7 +1007,9 @@ Aquí termina el MVP. Se publica la primera versión y se usa en trabajo real an
 
 #### T-20: Integración continua
 
-**Depende de:** T-19
+**Estado:** hecho el 2026-12-22. Se adelantó para que cada PR se compruebe desde la fase 1
+
+**Depende de:** T-02
 
 **Qué se construye.** GitHub Actions con lint, tipos, unitarios, E2E y el zip instalable como artefacto.
 
@@ -1015,12 +1017,12 @@ Aquí termina el MVP. Se publica la primera versión y se usa en trabajo real an
 
 - `.github/workflows/ci.yml`
 
-**Resultado final.** Cada push queda verificado.
+**Resultado final.** Cada PR y cada cambio en `main` quedan verificados.
 
 **Criterios de aceptación**
 
-- [ ] Un fallo en cualquier paso bloquea el resultado.
-- [ ] El artefacto se instala en Chrome.
+- [x] Un fallo en cualquier paso bloquea el resultado.
+- [x] El artefacto se instala en Chrome.
 
 #### T-21: README y demo
 
@@ -1119,6 +1121,7 @@ No se empiezan sin aprobación de Sebastián. Se detallan cuando toque.
 - **Exportación:** en el panel, sin permiso `downloads`.
 - **Permisos:** se elimina `activeTab` y se adelanta `unlimitedStorage`.
 - **Página de prueba:** una mini tienda propia, elegida por Sebastián frente a un panel de botones porque también sirve como demo del README.
+- **Flujo de Git:** una rama y un PR por ticket con CI, elegido por Sebastián el 2026-12-22.
 - **Atajo con el panel cerrado:** guarda el bug sin abrir el panel, para no alterar la captura.
 - **Herramienta de build:** WXT, elegida por Sebastián el 2026-12-22 frente a CRXJS y Vite sin plugin. Sus convenciones documentadas dejan menos espacio para improvisar la estructura. Aún no llega a 1.0, así que su versión se fija y se actualiza a propósito.
 - **Censura:** en disco siempre censurado, tokens reales solo en memoria y elección al exportar el HAR. Las contraseñas se censuran siempre. Elegida por Sebastián el 2026-12-22 porque un HAR sin tokens no permite repetir los requests, y guardar secretos en disco no era aceptable.
