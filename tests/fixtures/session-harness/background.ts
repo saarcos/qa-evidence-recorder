@@ -2,7 +2,7 @@ import { browser } from "wxt/browser";
 import { startBackground } from "@/entrypoints/background/start";
 
 export type HarnessRequest =
-  | { type: "start" | "reconnect"; tabId: number }
+  | { type: "start" | "reconnect" | "lose-connection"; tabId: number }
   | { type: "stop" | "sessions" | "worker-id" }
   | { type: "log"; sessionId: string; texts: string[] }
   | { type: "events"; sessionId: string };
@@ -16,6 +16,12 @@ function handle(request: HarnessRequest): Promise<unknown> {
       return controller.start(request.tabId);
     case "reconnect":
       return controller.reconnect(request.tabId);
+    case "lose-connection":
+      return browser.debugger
+        .detach({ tabId: request.tabId })
+        .then(() =>
+          controller.handleDisconnection({ tabId: request.tabId, reason: "debugger-detached" }),
+        );
     case "stop":
       return controller.stop();
     case "sessions":

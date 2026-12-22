@@ -1,4 +1,5 @@
 import type { Bug, Screenshot } from "@/core/model/bug";
+import type { EventDraft } from "@/core/model/draft";
 import type { GapReason, SessionEvent } from "@/core/model/events";
 import type { NetworkEntry } from "@/core/model/network";
 import type { Session } from "@/core/model/session";
@@ -41,11 +42,21 @@ export interface Disconnection {
   reason: Extract<GapReason, "debugger-detached" | "tab-closed">;
 }
 
+export type Observation =
+  | { type: "event"; draft: EventDraft }
+  | { type: "dialog-closed"; accepted: boolean };
+
+export interface TabObservation {
+  tabId: number;
+  observation: Observation;
+}
+
 export interface DebuggerPort {
   connect: (tabId: number) => Promise<void>;
   disconnect: (tabId: number) => Promise<void>;
   isConnected: (tabId: number) => Promise<boolean>;
   onDisconnected: (listener: (disconnection: Disconnection) => void) => void;
+  onObserved: (listener: (observed: TabObservation) => void) => void;
 }
 
 export interface Clock {

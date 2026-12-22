@@ -150,3 +150,65 @@ describe("recovery after the worker restarts", () => {
     expect(connection.connected.has(TAB)).toBe(false);
   });
 });
+
+describe("capture", () => {
+  const logged = (text: string, at: number, tabId = TAB) => ({
+    tabId,
+    observation: { type: "event" as const, draft: consoleDraft(text, at) },
+  });
+
+  it("keeps only what happens in the recorded tab after start", async () => {
+    const { controller, id, store } = await recording();
+    await Promise.all([
+      controller.capture(logged("before start", 500)),
+      controller.capture(logged("other tab", 5_000, 99)),
+      controller.capture(logged("first", 5_000)),
+      controller.capture(logged("second", 5_000)),
+    ]);
+    await controller.stop();
+    await controller.capture(logged("after stop", 6_000));
+    expect(await store.events(id)).toMatchObject([{ text: "first" }, { text: "second" }]);
+  });
+
+  it("does not repeat messages that Chrome sends again after reconnecting", async () => {
+    const { connection, controller, id, store } = await recording();
+    await controller.capture(logged("seen", 5_000));
+    await controller.handleDisconnection({ tabId: TAB, reason: "debugger-detached" });
+    connection.connect.mockImplementationOnce(() => {
+      void controller.capture(logged("seen", 5_000));
+      void controller.capture(logged("missed", 5_001));
+      return Promise.resolve();
+    });
+    await controller.reconnect(TAB);
+    await controller.capture(logged("new", 5_002));
+    const texts = (await store.events(id)).flatMap((event) =>
+      event.type === "console" ? [event.text] : [],
+    );
+    expect(texts).toEqual(["seen", "missed", "new"]);
+  });
+
+  it("completes a dialog when it is closed", async () => {
+    const { controller, id, store } = await recording();
+    const opened = controller.capture({
+      tabId: TAB,
+      observation: {
+        type: "event",
+        draft: {
+          type: "dialog",
+          at: 5_000,
+          kind: "confirm",
+          message: "Remove all items?",
+          url: "https://a.test/",
+        },
+      },
+    });
+    const closed = controller.capture({
+      tabId: TAB,
+      observation: { type: "dialog-closed", accepted: false },
+    });
+    await Promise.all([opened, closed]);
+    expect(await store.events(id)).toMatchObject([
+      { seq: 1, message: "Remove all items?", accepted: false },
+    ]);
+  });
+});

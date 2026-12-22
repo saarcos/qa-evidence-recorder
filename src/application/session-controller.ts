@@ -1,4 +1,4 @@
-import type { GapEvent, GapReason } from "@/core/model/events";
+import type { DialogEvent, GapEvent, GapReason, SessionEvent } from "@/core/model/events";
 import {
   transition,
   type InvalidTransition,
@@ -7,8 +7,15 @@ import {
   type SessionStatus,
 } from "@/core/model/session";
 import { deleteSession } from "./delete-session";
-import type { EventPipeline } from "./event-pipeline";
-import type { Clock, DebuggerPort, Disconnection, SecretVault, SessionStore } from "./ports";
+import type { EventPipeline, EvidenceWrite } from "./event-pipeline";
+import type {
+  Clock,
+  DebuggerPort,
+  Disconnection,
+  SecretVault,
+  SessionStore,
+  TabObservation,
+} from "./ports";
 import { createSerialQueue } from "./serial-queue";
 
 export type SessionError =
@@ -23,6 +30,7 @@ export interface SessionController {
   stop: () => Promise<SessionResult>;
   reconnect: (tabId: number) => Promise<SessionResult>;
   recover: () => Promise<void>;
+  capture: (observed: TabObservation) => Promise<void>;
   handleDisconnection: (disconnection: Disconnection) => Promise<void>;
 }
 
@@ -45,8 +53,24 @@ export function createSessionController({
 }: ControllerDependencies): SessionController {
   const inOrder = createSerialQueue();
 
-  const activeSession = async () =>
-    (await store.sessions()).find(({ status }) => status !== "stopped") ?? null;
+  let cached: Session | null = null;
+  let replayedUntil = 0;
+
+  async function activeSession(): Promise<Session | null> {
+    cached ??= (await store.sessions()).find(({ status }) => status !== "stopped") ?? null;
+    return cached;
+  }
+
+  async function save(session: Session, evidence: EvidenceWrite = {}): Promise<void> {
+    cached = null;
+    await pipeline.write(session.id, { ...evidence, session });
+    if (session.status !== "stopped") cached = session;
+  }
+
+  async function discard(session: Session): Promise<void> {
+    cached = null;
+    await deleteSession(session.id, { store, vault });
+  }
 
   async function connect(tabId: number): Promise<SessionError | null> {
     try {
@@ -61,21 +85,17 @@ export function createSessionController({
   async function interrupt(session: Session, reason: GapReason): Promise<void> {
     const next = advance(session, "disconnected");
     if (!next.ok) return;
-    await pipeline.write(session.id, {
-      session: {
-        ...next.session,
-        tabId: reason === "tab-closed" ? null : session.tabId,
-      },
-      drafts: [{ type: "gap", at: clock.now(), reason }],
-    });
+    const tabId = reason === "tab-closed" ? null : session.tabId;
+    await save({ ...next.session, tabId }, { drafts: [{ type: "gap", at: clock.now(), reason }] });
   }
 
-  async function openGap(sessionId: string): Promise<GapEvent | undefined> {
-    const events = await store.events(sessionId);
-    return events.findLast(
-      (event): event is GapEvent =>
-        event.type === "gap" && event.reason !== "write-failed" && event.resumedAt === undefined,
+  async function closeDialog(sessionId: string, accepted: boolean): Promise<void> {
+    await pipeline.write(sessionId, {});
+    const dialog = (await store.events(sessionId)).findLast(
+      (event): event is DialogEvent => event.type === "dialog",
     );
+    if (!dialog || dialog.accepted !== undefined) return;
+    await pipeline.write(sessionId, { updatedEvents: [{ ...dialog, accepted }] });
   }
 
   return {
@@ -98,14 +118,15 @@ export function createSessionController({
           uncapturedChannels: [],
           build: { value: null, source: "none" },
         };
-        await pipeline.write(session.id, { session });
+        await save(session);
+        replayedUntil = session.startedAt;
         const error = await connect(tabId);
         if (error) {
-          await deleteSession(session.id, { store, vault });
+          await discard(session);
           return { ok: false, error };
         }
         const recording = advance(session, "connected");
-        if (recording.ok) await pipeline.write(session.id, { session: recording.session });
+        if (recording.ok) await save(recording.session);
         return recording;
       }),
 
@@ -116,7 +137,7 @@ export function createSessionController({
         const stopped = advance(session, "stop");
         if (!stopped.ok) return stopped;
         const ended = { ...stopped.session, endedAt: clock.now() };
-        await pipeline.write(session.id, { session: ended });
+        await save(ended);
         if (session.status === "recording" && session.tabId !== null) {
           await connection.disconnect(session.tabId);
         }
@@ -129,12 +150,13 @@ export function createSessionController({
         if (!session) return invalid("idle", "reconnected");
         const next = advance(session, "reconnected");
         if (!next.ok) return next;
+        const events = await store.events(session.id);
+        replayedUntil = events.reduce((latest, { at }) => Math.max(latest, at), session.startedAt);
         const error = await connect(tabId);
         if (error) return { ok: false, error };
         const resumed = { ...next.session, tabId };
-        const gap = await openGap(session.id);
-        await pipeline.write(session.id, {
-          session: resumed,
+        const gap = events.findLast(isOpenGap);
+        await save(resumed, {
           updatedEvents: gap ? [{ ...gap, resumedAt: clock.now() }] : [],
         });
         return { ok: true, session: resumed };
@@ -147,12 +169,27 @@ export function createSessionController({
         const { tabId } = session;
         if (session.status === "starting") {
           if (tabId !== null) await connection.disconnect(tabId);
-          await deleteSession(session.id, { store, vault });
+          await discard(session);
           return;
         }
         if (tabId !== null && (await connection.isConnected(tabId))) return;
         await interrupt(session, "worker-restarted");
       }),
+
+    async capture({ tabId, observation }) {
+      const sessionId = await inOrder(async () => {
+        const session = await activeSession();
+        if (session?.status !== "recording" || session.tabId !== tabId) return null;
+        if (observation.type === "event" && observation.draft.at <= replayedUntil) return null;
+        return session.id;
+      });
+      if (sessionId === null) return;
+      if (observation.type === "event") {
+        await pipeline.write(sessionId, { drafts: [observation.draft] });
+      } else {
+        await closeDialog(sessionId, observation.accepted);
+      }
+    },
 
     handleDisconnection: ({ tabId, reason }) =>
       inOrder(async () => {
@@ -160,6 +197,10 @@ export function createSessionController({
         if (session?.tabId === tabId) await interrupt(session, reason);
       }),
   };
+}
+
+function isOpenGap(event: SessionEvent): event is GapEvent {
+  return event.type === "gap" && event.reason !== "write-failed" && event.resumedAt === undefined;
 }
 
 function advance(session: Session, signal: SessionSignal): SessionResult {

@@ -9,7 +9,8 @@ async function failingRules(filePath: string, code: string): Promise<(string | n
   return results.flatMap((result) => result.messages.map((message) => message.ruleId));
 }
 
-const importing = (path: string) => `import { thing } from "${path}";\nexport const used = thing;\n`;
+const importing = (path: string) =>
+  `import { thing } from "${path}";\nexport const used = thing;\n`;
 
 describe("layer imports", () => {
   it.each([
@@ -20,6 +21,9 @@ describe("layer imports", () => {
     ["src/application/a.ts", "@/ui/App"],
     ["src/platform/cdp/a.ts", "@/application/mark-bug"],
     ["src/platform/cdp/a.ts", "@/ui/App"],
+    ["src/core/model/a.ts", "devtools-protocol"],
+    ["src/application/a.ts", "devtools-protocol"],
+    ["src/ui/a.tsx", "devtools-protocol"],
     ["src/recorder/a.ts", "@/core/redaction/redact"],
     ["src/recorder/a.ts", "wxt/browser"],
     ["src/ui/a.tsx", "@/platform/storage/database"],
@@ -30,6 +34,7 @@ describe("layer imports", () => {
 
   it.each([
     ["src/core/report/a.ts", "../model/events"],
+    ["src/core/normalize/a.ts", "devtools-protocol"],
     ["src/application/a.ts", "@/core/model/session"],
     ["src/platform/cdp/a.ts", "@/application/ports"],
     ["src/platform/cdp/a.ts", "wxt/browser"],
@@ -58,10 +63,15 @@ describe("comments", () => {
     expect(await failingRules("src/core/a.ts", code)).toContain("no-warning-comments");
   });
 
-  it.each(["@ts-ignore", "@ts-expect-error: known", "@ts-nocheck"])("rejects %s", async (comment) => {
-    const code = `// ${comment}\nexport const value = 1;\n`;
-    expect(await failingRules("src/core/a.ts", code)).toContain("@typescript-eslint/ban-ts-comment");
-  });
+  it.each(["@ts-ignore", "@ts-expect-error: known", "@ts-nocheck"])(
+    "rejects %s",
+    async (comment) => {
+      const code = `// ${comment}\nexport const value = 1;\n`;
+      expect(await failingRules("src/core/a.ts", code)).toContain(
+        "@typescript-eslint/ban-ts-comment",
+      );
+    },
+  );
 
   it("rejects eslint-disable and does not honor it", async () => {
     const code = "/* eslint-disable */\nexport const id = chrome.runtime.id;\n";
@@ -71,7 +81,8 @@ describe("comments", () => {
   });
 
   it("accepts a link to external documentation", async () => {
-    const code = "// https://developer.chrome.com/docs/extensions/reference/api/debugger\nexport const value = 1;\n";
+    const code =
+      "// https://developer.chrome.com/docs/extensions/reference/api/debugger\nexport const value = 1;\n";
     expect(await failingRules("src/core/a.ts", code)).toEqual([]);
   });
 });

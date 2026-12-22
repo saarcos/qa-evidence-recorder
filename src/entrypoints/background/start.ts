@@ -9,7 +9,7 @@ import { createSessionStore } from "@/platform/storage/session-store";
 
 export function startBackground() {
   const clock = { now: () => Date.now() };
-  const connection = createCdpClient(browser.debugger);
+  const connection = createCdpClient(browser.debugger, clock);
   const store = createSessionStore(createDatabaseConnection());
   const vault = createSecretVault(browser.storage.session);
   const pipeline = createEventPipeline({ store, vault, clock });
@@ -21,6 +21,9 @@ export function startBackground() {
     clock,
   });
 
+  connection.onObserved((observed) => {
+    void controller.capture(observed);
+  });
   connection.onDisconnected((disconnection) => {
     void controller.handleDisconnection(disconnection);
   });

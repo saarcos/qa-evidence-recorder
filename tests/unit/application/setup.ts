@@ -37,6 +37,7 @@ function fakeConnection() {
     }),
     isConnected: (tabId: number) => Promise.resolve(connected.has(tabId)),
     onDisconnected: () => undefined,
+    onObserved: () => undefined,
   };
 }
 
@@ -60,9 +61,9 @@ export function setup() {
   return { store, vault, connection, startWorker, ...startWorker() };
 }
 
-export const consoleDraft = (text: string): EventDraft => ({
+export const consoleDraft = (text: string, at = 1_000): EventDraft => ({
   type: "console",
-  at: 1_000,
+  at,
   level: "log",
   text,
 });
