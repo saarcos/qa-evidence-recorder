@@ -1,29 +1,25 @@
 import type { DialogEvent, GapEvent, GapReason, SessionEvent } from "@/core/model/events";
 import {
   transition,
-  type InvalidTransition,
   type Session,
   type SessionSignal,
   type SessionStatus,
   type UncapturedChannel,
 } from "@/core/model/session";
+import type { SessionError } from "@/core/model/session-command";
 import { deleteSession } from "./delete-session";
 import type { EventPipeline, EvidenceWrite } from "./event-pipeline";
 import { createNetworkRecorder } from "./network-recorder";
-import type {
-  Clock,
-  DebuggerPort,
-  Disconnection,
-  SecretVault,
-  SessionStore,
-  TabObservation,
+import {
+  RestrictedPageError,
+  type Clock,
+  type DebuggerPort,
+  type Disconnection,
+  type SecretVault,
+  type SessionStore,
+  type TabObservation,
 } from "./ports";
 import { createSerialQueue } from "./serial-queue";
-
-export type SessionError =
-  | InvalidTransition
-  | { type: "session-active"; sessionId: string }
-  | { type: "connection-failed"; message: string };
 
 export type SessionResult = { ok: true; session: Session } | { ok: false; error: SessionError };
 
@@ -80,6 +76,7 @@ export function createSessionController({
       await connection.connect(tabId);
       return null;
     } catch (error) {
+      if (error instanceof RestrictedPageError) return { type: "page-restricted" };
       const message = error instanceof Error ? error.message : String(error);
       return { type: "connection-failed", message };
     }

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { RestrictedPageError } from "@/application/ports";
 import { createCdpClient, type DebuggerApi } from "@/platform/cdp/client";
 
 const clock = { now: () => 5_000 };
@@ -57,6 +58,21 @@ describe("connecting", () => {
     await createCdpClient(api, clock).connect(1);
     expect(detach).toHaveBeenCalledOnce();
     expect(attach).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["Cannot access a chrome:// URL", "The extensions gallery cannot be scripted."])(
+    "recognizes a page that Chrome protects: %s",
+    async (message) => {
+      const { api, attach } = fakeApi();
+      attach.mockRejectedValueOnce(new Error(message));
+      await expect(createCdpClient(api, clock).connect(1)).rejects.toThrow(RestrictedPageError);
+    },
+  );
+
+  it("keeps the explanation of any other failure", async () => {
+    const { api, attach } = fakeApi();
+    attach.mockRejectedValueOnce(new Error("Blocked by policy"));
+    await expect(createCdpClient(api, clock).connect(1)).rejects.toThrow("Blocked by policy");
   });
 
   it("does not stay connected when a domain does not respond", async () => {

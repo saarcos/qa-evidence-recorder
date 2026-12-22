@@ -1,0 +1,76 @@
+import { describe, expect, it, vi } from "vitest";
+import { announceWrites } from "@/application/announce-writes";
+import { createSessionMonitor } from "@/application/session-monitor";
+import type { CommandResult } from "@/core/model/session-command";
+import { consoleEvent, session } from "../storage/samples";
+import { setup } from "./setup";
+
+function monitored(sync: () => Promise<CommandResult> = () => Promise.resolve({ ok: true })) {
+  const { store } = setup();
+  const notices: (() => void)[] = [];
+  const monitor = createSessionMonitor({
+    store,
+    sync,
+    onSessionChanged: (listener) => notices.push(listener),
+  });
+  const announced = announceWrites(store, () => {
+    for (const notify of notices) notify();
+  });
+  return { store, announced, monitor };
+}
+
+describe("session monitor", () => {
+  it("waits for the worker before showing a session", async () => {
+    const synced = Promise.withResolvers<CommandResult>();
+    const { store, monitor } = monitored(() => synced.promise);
+    await store.save({ session: session("a") });
+    const started = monitor.start();
+    expect(monitor.current()).toEqual({ type: "loading" });
+    await store.save({ session: session("a", { status: "interrupted" }) });
+    synced.resolve({ ok: true });
+    await started;
+    expect(monitor.current()).toMatchObject({ session: { status: "interrupted" } });
+  });
+
+  it("shows the latest session and follows its changes", async () => {
+    const { announced, monitor } = monitored();
+    await monitor.start();
+    expect(monitor.current()).toEqual({ type: "empty" });
+    const listener = vi.fn();
+    const unsubscribe = monitor.subscribe(listener);
+    await announced.save({ session: session("old", { startedAt: 1, status: "stopped" }) });
+    await announced.save({ session: session("new", { startedAt: 2 }) });
+    await announced.save({ events: [consoleEvent("new", 1, "error")] });
+    await vi.waitFor(() => {
+      expect(monitor.current()).toMatchObject({
+        session: { id: "new" },
+        counters: { consoleErrors: 1 },
+      });
+    });
+    expect(listener).toHaveBeenCalled();
+    unsubscribe();
+    listener.mockClear();
+    await announced.deleteSession("new");
+    await vi.waitFor(() => {
+      expect(monitor.current()).toMatchObject({ session: { id: "old" } });
+    });
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("joins the notices that arrive while it reads", async () => {
+    const { store, monitor } = monitored();
+    const reads = vi.spyOn(store, "sessions");
+    await Promise.all(Array.from({ length: 20 }, () => monitor.refresh()));
+    expect(reads.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+
+  it("shows why the state could not be read", async () => {
+    const error = { type: "unexpected", message: "Worker unavailable" } as const;
+    const { store, monitor } = monitored(() => Promise.resolve({ ok: false, error }));
+    await monitor.start();
+    expect(monitor.current()).toEqual({ type: "failed", error });
+    vi.spyOn(store, "sessions").mockRejectedValueOnce(new Error("Database closed"));
+    await monitor.refresh();
+    expect(monitor.current()).toMatchObject({ error: { message: "Database closed" } });
+  });
+});

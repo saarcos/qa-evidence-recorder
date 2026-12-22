@@ -43,9 +43,15 @@ function handle(request: HarnessRequest): Promise<unknown> {
   }
 }
 
-browser.runtime.onMessage.addListener((request: HarnessRequest, _sender, respond) => {
-  handle(request).then(respond, (error: unknown) => {
-    respond({ harnessError: String(error) });
+browser.runtime.onConnect.addListener((port) => {
+  port.onMessage.addListener((request: HarnessRequest) => {
+    handle(request).then(
+      (answer) => {
+        port.postMessage({ answer });
+      },
+      (error: unknown) => {
+        port.postMessage({ error: String(error) });
+      },
+    );
   });
-  return true;
 });

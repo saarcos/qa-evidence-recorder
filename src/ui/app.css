@@ -1,0 +1,114 @@
+:root {
+  color-scheme: light dark;
+  --muted: light-dark(#5b6470, #a3acb8);
+  --border: light-dark(#d8dde3, #3a414b);
+  --surface: light-dark(#f5f7f9, #262b32);
+  --accent: light-dark(#1f5fbf, #7fb0f5);
+  --on-accent: light-dark(#ffffff, #10151c);
+  --danger: light-dark(#b3261e, #ff9a92);
+  --warning: light-dark(#8a5300, #f0b95c);
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  padding: 16px;
+}
+
+h1 {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.status.recording {
+  color: var(--danger);
+}
+
+.status.interrupted {
+  color: var(--warning);
+}
+
+.times {
+  margin: 0 0 16px;
+  color: var(--muted);
+}
+
+.counters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.counter {
+  display: grid;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.counter-value {
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.counter-value.has-failures {
+  color: var(--danger);
+}
+
+.counter small {
+  color: var(--muted);
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+button {
+  flex: 1;
+  padding: 10px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.stop {
+  background: transparent;
+  color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.error {
+  margin: 0 0 16px;
+  padding: 12px;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}

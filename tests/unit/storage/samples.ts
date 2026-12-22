@@ -1,5 +1,5 @@
 import type { Bug, Screenshot } from "@/core/model/bug";
-import type { SessionEvent } from "@/core/model/events";
+import type { ConsoleLevel, SessionEvent } from "@/core/model/events";
 import type { NetworkEntry } from "@/core/model/network";
 import type { Session } from "@/core/model/session";
 import {
@@ -37,14 +37,14 @@ export function session(id: string, changes: Partial<Session> = {}) {
   ).data;
 }
 
-export function consoleEvent(sessionId: string, seq: number) {
+export function consoleEvent(sessionId: string, seq: number, level: ConsoleLevel = "log") {
   const event: SessionEvent = {
     id: `${sessionId}-event-${String(seq)}`,
     sessionId,
     seq,
     at: 1_000,
     type: "console",
-    level: "log",
+    level,
     text: `message ${String(seq)}`,
   };
   return redactEvent(event, options).data;

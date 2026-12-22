@@ -501,14 +501,14 @@ El README y la pantalla de exportación los advierten:
 
 ### 6.1 Comprobado el 2026-12-22
 
-Pruebas con extensiones mínimas en Chrome for Testing 159 sobre Linux. Falta confirmar F12 en un Chrome estable de Windows, con la extensión real en T-09.
+Pruebas con extensiones mínimas en Chrome for Testing 159 sobre Linux. F12 también se confirmó a mano en Chrome estable de Windows, con la extensión real, en T-09.
 
 | Comprobación | Resultado |
 |---|---|
 | Consola, red y clics tras recargar y cambiar de dominio | Siguen llegando |
 | Playwright y `chrome.debugger` en la misma pestaña | Funcionan a la vez |
 | Service worker terminado a la fuerza | La conexión sigue y un evento lo reactiva. Se pierden sus variables |
-| DevTools abierto con F12 durante la grabación | No desconecta. Consola y capturas siguen, aunque la documentación dice que se desconecta. Hay que soportar ambos casos. El viewport cambia de tamaño |
+| DevTools abierto con F12 durante la grabación | No desconecta, tampoco en Windows. Consola y capturas siguen, aunque la documentación dice que se desconecta. Hay que soportar ambos casos. El viewport cambia de tamaño |
 | `alert` o `confirm` abierto | La página se congela. `Runtime.evaluate` y `Page.captureScreenshot` no responden hasta que el usuario lo cierra, y entonces terminan bien |
 | Texto de `alert` y `confirm` | Llega en `Page.javascriptDialogOpening`. La extensión no los cierra ni impide responderlos |
 | Barra de aviso de depuración | Quita 57 px de alto al conectar. Sigue visible al menos 1,5 s después de desconectar |
@@ -789,28 +789,35 @@ La mayor parte del riesgo técnico ya se comprobó (6.1). Esta fase deja la base
 
 #### T-09: Panel y mensajes
 
+**Estado:** hecho el 2026-12-22
+
 **Depende de:** T-06
 
 **Qué se construye.** Contrato de mensajes, comandos de sesión y pantalla principal con estado, contadores y errores.
 
 **Archivos esperados**
 
+- `src/core/model/session-command.ts`
+- `src/application/session-monitor.ts`
+- `src/application/announce-writes.ts`
 - `src/platform/messaging/contract.ts`
 - `src/platform/messaging/client.ts`
 - `src/platform/messaging/server.ts`
+- `src/platform/browser/active-tab.ts`
 - `src/ui/App.tsx`
 - `src/ui/session/`
 - `tests/unit/messaging/`
+- `tests/e2e/panel.spec.ts`
 
 **Resultado final.** Se graba y se detiene una sesión desde el panel.
 
 **Criterios de aceptación**
 
-- [ ] Cerrar y abrir el panel muestra el estado real.
-- [ ] Una página restringida muestra un mensaje claro.
-- [ ] Una sesión interrumpida ofrece reconectar o detener.
-- [ ] Un mensaje con forma inválida se rechaza.
-- [ ] Se comprueba F12 a mano en Chrome estable de Windows, ya con los botones del panel.
+- [x] Cerrar y abrir el panel muestra el estado real.
+- [x] Una página restringida muestra un mensaje claro.
+- [x] Una sesión interrumpida ofrece reconectar o detener.
+- [x] Un mensaje con forma inválida se rechaza.
+- [x] Se comprueba F12 a mano en Chrome estable de Windows, ya con los botones del panel.
 
 #### T-10: HAR y exportación base
 
@@ -1174,6 +1181,10 @@ No se empiezan sin aprobación de Sebastián. Se detallan cuando toque.
 - **Atajo con el panel cerrado:** guarda el bug sin abrir el panel, para no alterar la captura.
 - **Herramienta de build:** WXT, elegida por Sebastián el 2026-12-22 frente a CRXJS y Vite sin plugin. Sus convenciones documentadas dejan menos espacio para improvisar la estructura. Aún no llega a 1.0, así que su versión se fija y se actualiza a propósito.
 - **Censura:** en disco siempre censurado, tokens reales solo en memoria y elección al exportar el HAR. Las contraseñas se censuran siempre. Elegida por Sebastián el 2026-12-22 porque un HAR sin tokens no permite repetir los requests, y guardar secretos en disco no era aceptable.
+- **Actualización del panel:** el service worker avisa después de cada escritura y el panel vuelve a leer IndexedDB. Consultar cada segundo gastaría lecturas sin cambios.
+- **Apertura del panel:** pide `sync` antes de leer, para despertar al service worker y esperar a `recover()`. Sin eso, tras reiniciar Chrome se vería como activa una sesión ya cortada.
+- **Validación de mensajes:** a mano en `contract.ts`, sin librería, porque son pocos.
+- **Contadores:** errores de consola y requests fallidos, junto a los totales. Se cuentan con índices de IndexedDB, sin leer los cuerpos. Un request cuenta como fallido si no termina o si responde con 400 o más.
 
 ### 9.2 Pendientes de Sebastián
 

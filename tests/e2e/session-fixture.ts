@@ -31,7 +31,7 @@ export interface Recorder {
   killWorker: () => Promise<void>;
 }
 
-export const test = base.extend<{ recorder: Recorder }, { harnessPath: string }>({
+export const test = base.extend<{ panel: Page; recorder: Recorder }, { harnessPath: string }>({
   harnessPath: [
     async ({}, use) => {
       const directory = await mkdtemp(join(tmpdir(), "session-harness-"));
@@ -59,18 +59,29 @@ export const test = base.extend<{ recorder: Recorder }, { harnessPath: string }>
   extensionPath: async ({ harnessPath }, use) => {
     await use(harnessPath);
   },
-  recorder: async ({ context, extensionId }, use) => {
-    const control = await context.newPage();
-    await control.goto(`chrome-extension://${extensionId}/sidepanel.html`);
-
+  panel: async ({ context, extensionId }, use) => {
+    const panel = await context.newPage();
+    await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+    await use(panel);
+  },
+  recorder: async ({ context, panel: control }, use) => {
     const request = async <T>(message: HarnessRequest) => {
-      const answer = await control.evaluate(
-        (sent) => chrome.runtime.sendMessage<HarnessRequest, unknown>(sent),
+      const { answer, error } = await control.evaluate(
+        (sent) =>
+          new Promise<{ answer?: unknown; error?: string }>((resolve, reject) => {
+            const port = chrome.runtime.connect();
+            port.onMessage.addListener((received: { answer?: unknown; error?: string }) => {
+              port.disconnect();
+              resolve(received);
+            });
+            port.onDisconnect.addListener(() => {
+              reject(new Error("The worker stopped before answering"));
+            });
+            port.postMessage(sent);
+          }),
         message,
       );
-      if (answer && typeof answer === "object" && "harnessError" in answer) {
-        throw new Error(String(answer.harnessError));
-      }
+      if (error !== undefined) throw new Error(error);
       return answer as T;
     };
 

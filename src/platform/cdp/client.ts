@@ -1,6 +1,6 @@
 import type { Browser } from "wxt/browser";
 import type { ProtocolMapping } from "devtools-protocol/types/protocol-mapping";
-import type { Clock, DebuggerPort } from "@/application/ports";
+import { RestrictedPageError, type Clock, type DebuggerPort } from "@/application/ports";
 import { readRequestBody, readResponseBody } from "./bodies";
 import { enableCaptureDomains } from "./domains";
 import { observationsFrom } from "./observations";
@@ -35,6 +35,9 @@ const messageMatches = (error: unknown, pattern: RegExp) =>
 
 const isNotConnected = (error: unknown) =>
   messageMatches(error, /is not attached|no tab with given id/i);
+
+const isRestricted = (error: unknown) =>
+  messageMatches(error, /^cannot access (a|contents of) |extensions gallery/i);
 
 const isTaken = (error: unknown) => messageMatches(error, /already attached/i);
 
@@ -85,7 +88,12 @@ export function createCdpClient(
     disconnect,
 
     async connect(tabId) {
-      await attachReplacingOwn(tabId);
+      try {
+        await attachReplacingOwn(tabId);
+      } catch (error) {
+        if (isRestricted(error)) throw new RestrictedPageError("Chrome blocks this page");
+        throw error;
+      }
       try {
         await enableCaptureDomains(send, { tabId });
       } catch (error) {

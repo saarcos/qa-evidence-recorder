@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { SessionStore } from "@/application/ports";
 import type { ConsoleEvent } from "@/core/model/events";
+import type { NetworkEntry } from "@/core/model/network";
 import { createDatabaseConnection } from "@/platform/storage/database";
 import { createSessionStore } from "@/platform/storage/session-store";
 import {
@@ -60,6 +61,46 @@ describe("reading evidence", () => {
     });
     await store.save({ events: [consoleEvent("b", 90)] });
     expect(await store.lastSeq("a")).toBe(7);
+  });
+});
+
+describe("counters", () => {
+  const withStatus = (seq: number, state: NetworkEntry["state"], status: number) =>
+    networkEntry("a", seq, { state, response: { status, statusText: "", headers: [] } });
+
+  it("counts errors and failures of one session, each request once", async () => {
+    await store.save({
+      events: [
+        consoleEvent("a", 1),
+        consoleEvent("a", 2, "error"),
+        consoleEvent("a", 3, "warning"),
+        consoleEvent("b", 1, "error"),
+      ],
+      networkEntries: [
+        networkEntry("a", 4),
+        networkEntry("a", 5, { state: "failed" }),
+        withStatus(6, "failed", 500),
+        withStatus(7, "finished", 404),
+        withStatus(8, "pending", 500),
+        withStatus(9, "finished", 399),
+        networkEntry("b", 2, { state: "failed" }),
+      ],
+    });
+    expect(await store.counters("a")).toEqual({
+      consoleMessages: 3,
+      consoleErrors: 1,
+      requests: 6,
+      failedRequests: 4,
+    });
+  });
+
+  it("starts at zero", async () => {
+    expect(await store.counters("missing")).toEqual({
+      consoleMessages: 0,
+      consoleErrors: 0,
+      requests: 0,
+      failedRequests: 0,
+    });
   });
 });
 

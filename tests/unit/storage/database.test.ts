@@ -13,16 +13,25 @@ it("runs only the pending migrations and keeps existing evidence", async () => {
 
   const applied: string[] = [];
   const upgraded = createDatabaseConnection(name, [
+    ...MIGRATIONS.map(() => () => {
+      applied.push("old");
+    }),
     () => {
-      applied.push("first");
-    },
-    () => {
-      applied.push("second");
+      applied.push("new");
     },
   ]);
 
   expect(await createSessionStore(upgraded).events("a")).toHaveLength(1);
-  expect(applied).toEqual(["second"]);
+  expect(applied).toEqual(["new"]);
+});
+
+it("counts evidence saved before the counters existed", async () => {
+  const name = crypto.randomUUID();
+  const previous = createDatabaseConnection(name, MIGRATIONS.slice(0, 1));
+  await createSessionStore(previous).save({ events: [consoleEvent("a", 1)] });
+
+  const upgraded = createSessionStore(createDatabaseConnection(name));
+  expect(await upgraded.counters("a")).toMatchObject({ consoleMessages: 1, requests: 0 });
 });
 
 it("opens again after a failed attempt", async () => {

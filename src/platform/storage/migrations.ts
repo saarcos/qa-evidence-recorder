@@ -9,7 +9,7 @@ export interface EvidenceSchema extends DBSchema {
   events: {
     key: string;
     value: SessionEvent;
-    indexes: { bySession: [string, number] };
+    indexes: { bySession: [string, number]; byLevel: [string, string] };
   };
   networkEntries: {
     key: string;
@@ -17,6 +17,8 @@ export interface EvidenceSchema extends DBSchema {
     indexes: {
       bySession: [string, number];
       byRequest: [string, string, number];
+      byState: [string, string];
+      byStatus: [string, string, number];
     };
   };
   bugs: { key: string; value: Bug; indexes: { bySession: [string, number] } };
@@ -56,4 +58,11 @@ const createStores: Migration = (database) => {
     .createIndex("bySession", ["sessionId", "takenAt"]);
 };
 
-export const MIGRATIONS: readonly Migration[] = [createStores];
+const indexCounters: Migration = (_database, transaction) => {
+  transaction.objectStore("events").createIndex("byLevel", ["sessionId", "level"]);
+  const networkEntries = transaction.objectStore("networkEntries");
+  networkEntries.createIndex("byState", ["sessionId", "state"]);
+  networkEntries.createIndex("byStatus", ["sessionId", "state", "response.status"]);
+};
+
+export const MIGRATIONS: readonly Migration[] = [createStores, indexCounters];

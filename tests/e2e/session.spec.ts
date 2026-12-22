@@ -51,10 +51,7 @@ test("explains that a browser page cannot be recorded", async ({ recorder }) => 
   const { tabId } = await recorder.openTab("chrome://version");
   expect(await recorder.start(tabId)).toMatchObject({
     ok: false,
-    error: {
-      type: "connection-failed",
-      message: expect.stringMatching(/chrome:\/\//),
-    },
+    error: { type: "page-restricted" },
   });
   expect(await recorder.sessions()).toEqual([]);
 });

@@ -15,6 +15,13 @@ export interface EvidenceBatch {
   screenshots?: Redacted<Screenshot>[];
 }
 
+export interface SessionCounters {
+  consoleMessages: number;
+  consoleErrors: number;
+  requests: number;
+  failedRequests: number;
+}
+
 export interface SessionStore {
   save: (batch: EvidenceBatch) => Promise<void>;
   deleteSession: (sessionId: string) => Promise<void>;
@@ -26,6 +33,7 @@ export interface SessionStore {
   bugs: (sessionId: string) => Promise<Bug[]>;
   screenshots: (sessionId: string) => Promise<Screenshot[]>;
   lastSeq: (sessionId: string) => Promise<number>;
+  counters: (sessionId: string) => Promise<SessionCounters>;
 }
 
 export interface VaultWriteResult {
@@ -57,6 +65,10 @@ export interface TabObservation {
 export interface BodyRequest {
   requestId: string;
   mimeType: string;
+}
+
+export class RestrictedPageError extends Error {
+  override readonly name = "RestrictedPageError";
 }
 
 export interface DebuggerPort {
