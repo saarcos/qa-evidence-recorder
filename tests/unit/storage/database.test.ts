@@ -32,6 +32,7 @@ it("counts evidence saved before the counters existed", async () => {
 
   const upgraded = createSessionStore(createDatabaseConnection(name));
   expect(await upgraded.counters("a")).toMatchObject({ consoleMessages: 1, requests: 0 });
+  expect(await upgraded.recentActions("a", 5)).toEqual({ total: 0, latest: [] });
 });
 
 it("opens again after a failed attempt", async () => {

@@ -1,6 +1,7 @@
 import type { MonitorState } from "@/application/session-monitor";
 import type { SessionStatus } from "@/core/model/session";
 import { Counters } from "./Counters";
+import { RecentSteps } from "./RecentSteps";
 import { errorMessage } from "./messages";
 
 export type SessionAction = "start" | "reconnect" | "stop";
@@ -91,7 +92,14 @@ export function SessionView({ state, busy, onAction }: SessionViewProps) {
           </p>
           <Counters counters={state.counters} />
           <p>{HINTS[status]}</p>
+          {state.session.uncapturedChannels.includes("cross-origin-iframe") && (
+            <p role="note" className="warning">
+              This session includes a page with embedded content from another site, such as a
+              payment form. What happens inside it is not recorded.
+            </p>
+          )}
           {buttons(ACTIONS[status])}
+          <RecentSteps actions={state.actions} />
         </section>
       );
     }

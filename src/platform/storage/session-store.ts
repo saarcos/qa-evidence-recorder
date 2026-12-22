@@ -1,4 +1,4 @@
-import type { SessionStore } from "@/application/ports";
+import type { SessionStore, TesterAction } from "@/application/ports";
 import type { NetworkEntry } from "@/core/model/network";
 import type { Redacted } from "@/core/redaction/redact";
 import type { DatabaseConnection } from "./database";
@@ -160,6 +160,28 @@ export function createSessionStore(connect: DatabaseConnection): SessionStore {
         consoleErrors,
         requests,
         failedRequests: failures.reduce((total, count) => total + count, 0),
+      };
+    },
+
+    async recentActions(sessionId, limit) {
+      const index = (await connect()).transaction("events").store.index("byType");
+      const latestOf = async (type: TesterAction["type"]) => {
+        const range = IDBKeyRange.bound([sessionId, type, -Infinity], [sessionId, type, Infinity]);
+        const total = await index.count(range);
+        const found: TesterAction[] = [];
+        let cursor = await index.openCursor(range, "prev");
+        while (cursor && found.length < limit) {
+          found.push(cursor.value as TesterAction);
+          cursor = await cursor.continue();
+        }
+        return { total, found };
+      };
+      const [steps, navigations] = await Promise.all([latestOf("step"), latestOf("navigation")]);
+      return {
+        total: steps.total + navigations.total,
+        latest: [...steps.found, ...navigations.found]
+          .sort((a, b) => a.seq - b.seq)
+          .slice(-limit),
       };
     },
   };

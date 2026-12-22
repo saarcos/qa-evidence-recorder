@@ -5,6 +5,7 @@ import type { NetworkSignal } from "@/core/model/network-signal";
 import { isEventStream } from "@/core/normalize/body";
 import { consoleCallDraft, exceptionDraft, logEntryDraft } from "@/core/normalize/console";
 import { dialogDraft } from "@/core/normalize/dialog";
+import { stepDraft } from "@/core/normalize/step";
 import {
   failedSignal,
   finishedSignal,
@@ -13,6 +14,7 @@ import {
   responseHeadersSignal,
   responseSignal,
 } from "@/core/normalize/network";
+import { isRecorderBinding } from "./recorder";
 
 type Events = ProtocolMapping.Events;
 type Observers = {
@@ -28,6 +30,8 @@ const network = (signal: NetworkSignal | null): Observation[] =>
 const OBSERVERS: Observers = {
   "Runtime.consoleAPICalled": (event) => recorded(consoleCallDraft(event)),
   "Runtime.exceptionThrown": (event) => recorded(exceptionDraft(event)),
+  "Runtime.bindingCalled": (event) =>
+    isRecorderBinding(event.name) ? recorded(stepDraft(event)) : [],
   "Log.entryAdded": (event) => recorded(logEntryDraft(event)),
   "Page.javascriptDialogOpening": (event, now) => recorded(dialogDraft(event, now)),
   "Page.javascriptDialogClosed": ({ result }) => [{ type: "dialog-closed", accepted: result }],
@@ -42,6 +46,10 @@ const OBSERVERS: Observers = {
   "Network.responseReceivedExtraInfo": (event) => network(responseHeadersSignal(event)),
   "Network.loadingFinished": (event, now) => network(finishedSignal(event, now)),
   "Network.loadingFailed": (event, now) => network(failedSignal(event, now)),
+  "Target.attachedToTarget": ({ targetInfo }) =>
+    targetInfo.type === "iframe"
+      ? [{ type: "uncaptured-channel", channel: "cross-origin-iframe" }]
+      : [],
   "Network.webSocketCreated": () => [{ type: "uncaptured-channel", channel: "websocket" }],
 };
 

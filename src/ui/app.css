@@ -159,3 +159,18 @@ button:focus-visible {
 .warning p {
   margin: 0 0 12px;
 }
+
+.steps {
+  margin-top: 24px;
+}
+
+.steps h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.steps ol {
+  margin: 0;
+  padding-left: 32px;
+  overflow-wrap: anywhere;
+}

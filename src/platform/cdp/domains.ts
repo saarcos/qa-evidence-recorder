@@ -21,5 +21,11 @@ export async function enableCaptureDomains(send: SendCommand, target: CdpTarget)
     ...CAPTURE_DOMAINS.map((method) => send(target, method)),
     send(target, "Network.enable", { maxPostDataSize: MAX_BODY_BYTES }),
     keepBodiesAfterNavigation(send, target),
+    send(target, "Target.setAutoAttach", {
+      autoAttach: true,
+      waitForDebuggerOnStart: false,
+      flatten: true,
+      filter: [{ type: "iframe" }],
+    }),
   ]);
 }

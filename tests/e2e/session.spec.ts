@@ -13,7 +13,7 @@ test("records and stops without gaps", async ({ recorder, shop }) => {
     ok: true,
     session: { status: "stopped" },
   });
-  expect(await recorder.events(sessionId)).toEqual([]);
+  expect(await recorder.events(sessionId)).toMatchObject([{ type: "navigation" }]);
 });
 
 test("continues after the service worker is killed", async ({ recorder, shop }) => {
@@ -25,8 +25,9 @@ test("continues after the service worker is killed", async ({ recorder, shop }) 
   expect(await recorder.workerId()).not.toBe(firstWorker);
   expect(await recorder.sessions()).toMatchObject([{ id: sessionId, status: "recording" }]);
   expect(await recorder.events(sessionId)).toMatchObject([
-    { seq: 1, text: "before" },
-    { seq: 2, text: "after" },
+    { seq: 1, type: "navigation" },
+    { seq: 2, text: "before" },
+    { seq: 3, text: "after" },
   ]);
   expect((await recorder.stop()).ok).toBe(true);
 });
@@ -37,14 +38,21 @@ test("continues in another tab after the recorded one is closed", async ({ recor
   await expect
     .poll(() => recorder.sessions())
     .toMatchObject([{ id: sessionId, status: "interrupted", tabId: null }]);
-  expect(await recorder.events(sessionId)).toMatchObject([{ type: "gap", reason: "tab-closed" }]);
+  expect(await recorder.events(sessionId)).toMatchObject([
+    { type: "navigation" },
+    { type: "gap", reason: "tab-closed" },
+  ]);
 
   const { tabId } = await recorder.openTab(shop.shopUrl);
   expect(await recorder.reconnect(tabId)).toMatchObject({
     ok: true,
     session: { id: sessionId },
   });
-  expect(await recorder.events(sessionId)).toMatchObject([{ resumedAt: expect.any(Number) }]);
+  expect(await recorder.events(sessionId)).toMatchObject([
+    { type: "navigation" },
+    { type: "gap", resumedAt: expect.any(Number) },
+    { type: "navigation" },
+  ]);
 });
 
 test("explains that a browser page cannot be recorded", async ({ recorder }) => {
