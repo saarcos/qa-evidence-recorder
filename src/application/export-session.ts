@@ -10,7 +10,7 @@ import {
   type RedactionResult,
 } from "@/core/redaction/redact";
 import { restorableTokens, restoreNetworkEntry } from "@/core/redaction/restore";
-import type { SecretVault, SessionStore } from "./ports";
+import type { SecretVault, SessionStore, SettingsStore } from "./ports";
 
 export type HarContent = "redacted" | "real-tokens";
 
@@ -38,7 +38,7 @@ interface ExporterDependencies {
   store: Pick<SessionStore, "session" | "events" | "networkEntries">;
   vault: Pick<SecretVault, "tokens">;
   creator: HarCreator;
-  extraKeys?: () => Promise<readonly string[]>;
+  settings: Pick<SettingsStore, "read">;
 }
 
 const NO_TOKENS: ReadonlyMap<string, string> = new Map();
@@ -74,7 +74,7 @@ export function createSessionExporter({
   store,
   vault,
   creator,
-  extraKeys = () => Promise.resolve([]),
+  settings,
 }: ExporterDependencies): SessionExporter {
   return {
     async tokenAvailability(sessionId) {
@@ -88,19 +88,23 @@ export function createSessionExporter({
     },
 
     async exportSession({ sessionId, har }) {
-      const [session, events, entries, storedTokens, keys] = await Promise.all([
+      const [session, events, entries, storedTokens, { redactionKeys }] = await Promise.all([
         store.session(sessionId),
         store.events(sessionId),
         store.networkEntries(sessionId),
         vault.tokens(sessionId),
-        extraKeys(),
+        settings.read(),
       ]);
       if (!session) throw new Error("The session no longer exists");
       if (session.status !== "stopped") throw new Error("Stop the session before exporting it");
 
       const tokens: RecoverableToken[] = [...storedTokens];
       const knownTokens = new Map(tokens.map(({ id, value }) => [value, id]));
-      const options = { createId: () => crypto.randomUUID(), extraKeys: keys, knownTokens };
+      const options = {
+        createId: () => crypto.randomUUID(),
+        extraKeys: redactionKeys,
+        knownTokens,
+      };
       const cleaned = <T>({ data, newTokens }: RedactionResult<T>): T => {
         for (const token of newTokens) knownTokens.set(token.value, token.id);
         tokens.push(...newTokens);
@@ -113,7 +117,7 @@ export function createSessionExporter({
       const harFile = (exported: NetworkEntry[]) => jsonFile(createHar(exported, creator));
       const network = (): Zippable => {
         if (har === "redacted") return { "network.har": harFile(cleanEntries) };
-        const values = restorableTokens(tokens, keys);
+        const values = restorableTokens(tokens, redactionKeys);
         const restored = cleanEntries.map((entry) => restoreNetworkEntry(entry, values).entry);
         return { "network.UNREDACTED.har": harFile(restored) };
       };

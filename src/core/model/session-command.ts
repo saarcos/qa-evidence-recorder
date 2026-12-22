@@ -3,11 +3,13 @@ import type { InvalidTransition } from "./session";
 export type SessionCommand =
   | { type: "start"; tabId: number }
   | { type: "reconnect"; tabId: number }
-  | { type: "stop" };
+  | { type: "stop" }
+  | { type: "set-build"; sessionId: string; value: string };
 
 export type SessionError =
   | InvalidTransition
   | { type: "session-active"; sessionId: string }
+  | { type: "session-missing" }
   | { type: "page-restricted" }
   | { type: "connection-failed"; message: string };
 

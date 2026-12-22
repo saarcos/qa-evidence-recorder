@@ -11,6 +11,7 @@ export interface RequestHandlers {
   start: (tabId: number) => Promise<CommandResult>;
   reconnect: (tabId: number) => Promise<CommandResult>;
   stop: () => Promise<CommandResult>;
+  setBuild: (sessionId: string, value: string) => Promise<CommandResult>;
 }
 
 const isPanelClosed = (error: unknown) =>
@@ -27,6 +28,8 @@ async function handle(request: PanelRequest, handlers: RequestHandlers): Promise
       return handlers.reconnect(request.tabId);
     case "stop":
       return handlers.stop();
+    case "set-build":
+      return handlers.setBuild(request.sessionId, request.value);
   }
 }
 

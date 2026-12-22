@@ -9,8 +9,10 @@ import {
 } from "@/application/ports";
 import { readRequestBody, readResponseBody } from "./bodies";
 import { enableCaptureDomains } from "./domains";
+import { identifyPage, pageEnvironment, readBuild } from "./environment";
 import { createNavigationObserver } from "./main-frame";
 import { observationsFrom } from "./observations";
+import { createOwnTrafficFilter } from "./own-traffic";
 import { installRecorder } from "./recorder";
 
 export type DebuggerApi = Pick<typeof Browser.debugger, "attach" | "detach" | "sendCommand"> & {
@@ -81,6 +83,7 @@ export function createCdpClient({
   const listeners: ((observed: TabObservation) => void)[] = [];
   const send = ((target, method, params?: Record<string, unknown>) =>
     withTimeout(method, timeoutMs, api.sendCommand(target, method, params))) as SendCommand;
+  const isOwnTraffic = createOwnTrafficFilter();
   const navigation = createNavigationObserver(send);
 
   function notify(tabId: number, observations: (Observation | null)[]): void {
@@ -119,7 +122,7 @@ export function createCdpClient({
   }
 
   api.onEvent.addListener(({ tabId }, method, params) => {
-    if (tabId === undefined) return;
+    if (tabId === undefined || isOwnTraffic(method, params ?? {})) return;
     const now = clock.now();
     notify(tabId, observationsFrom(method, params, now));
     if (method === "Page.frameNavigated") {
@@ -162,6 +165,12 @@ export function createCdpClient({
         throw error;
       }
     },
+
+    identifyPage: (tabId) => identifyPage(send, tabId),
+
+    pageEnvironment: (tabId) => pageEnvironment(send, tabId),
+
+    readBuild: (tabId, source) => readBuild(send, tabId, source),
 
     requestBody: (tabId, request) => readRequestBody(send, { tabId }, request),
 

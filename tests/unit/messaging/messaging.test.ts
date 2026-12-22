@@ -34,6 +34,7 @@ function setup() {
     start: vi.fn<RequestHandlers["start"]>(() => Promise.resolve({ ok: true })),
     reconnect: vi.fn<RequestHandlers["reconnect"]>(() => Promise.resolve({ ok: true })),
     stop: vi.fn<RequestHandlers["stop"]>(() => Promise.resolve({ ok: true })),
+    setBuild: vi.fn<RequestHandlers["setBuild"]>(() => Promise.resolve({ ok: true })),
   };
   serveRequests(runtime, handlers);
   return { runtime, handlers, client: createSessionClient(runtime) };

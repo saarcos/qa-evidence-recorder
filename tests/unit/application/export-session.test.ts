@@ -2,7 +2,7 @@ import { strFromU8, unzipSync } from "fflate";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createSessionExporter, type HarContent } from "@/application/export-session";
 import type { NetworkEntryDraft } from "@/core/model/draft";
-import { setup } from "./setup";
+import { memorySettings, setup } from "./setup";
 
 const PASSWORD = "hunter2-export";
 const TOKEN = "export-token-91c4";
@@ -65,7 +65,7 @@ function exporter(extraKeys: string[] = []) {
     store: recorder.store,
     vault: recorder.vault,
     creator: { name: "Recorder", version: "1.0" },
-    extraKeys: () => Promise.resolve(extraKeys),
+    settings: memorySettings({ redactionKeys: extraKeys }),
   });
 }
 

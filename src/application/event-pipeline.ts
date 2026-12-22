@@ -7,7 +7,7 @@ import {
   redactSession,
   type RedactionResult,
 } from "@/core/redaction/redact";
-import type { Clock, SecretVault, SessionStore } from "./ports";
+import type { Clock, SecretVault, SessionStore, SettingsStore } from "./ports";
 
 export interface EvidenceWrite {
   session?: Session;
@@ -37,12 +37,18 @@ interface SessionCursor {
 interface PipelineDependencies {
   store: SessionStore;
   vault: SecretVault;
+  settings: Pick<SettingsStore, "read">;
   clock: Clock;
 }
 
 const createId = () => crypto.randomUUID();
 
-export function createEventPipeline({ store, vault, clock }: PipelineDependencies): EventPipeline {
+export function createEventPipeline({
+  store,
+  vault,
+  settings,
+  clock,
+}: PipelineDependencies): EventPipeline {
   const pending: PendingWrite[] = [];
   let draining = false;
   let cursor: SessionCursor | null = null;
@@ -72,7 +78,8 @@ export function createEventPipeline({ store, vault, clock }: PipelineDependencie
       await vault.add(sessionId, newTokens);
       return data;
     };
-    const options = { createId, knownTokens: current.tokenIds };
+    const { redactionKeys } = await settings.read();
+    const options = { createId, extraKeys: redactionKeys, knownTokens: current.tokenIds };
     const session = writes.findLast((write) => write.session)?.session;
     const numbered = drafts.map((draft, index) => ({
       ...draft,
