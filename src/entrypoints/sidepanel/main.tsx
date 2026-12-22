@@ -1,10 +1,13 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
+import { createSessionExporter } from "@/application/export-session";
 import { createSessionMonitor } from "@/application/session-monitor";
 import { activeTabId } from "@/platform/browser/active-tab";
+import { downloadZip } from "@/platform/browser/download";
 import { createSessionClient } from "@/platform/messaging/client";
 import { createDatabaseConnection } from "@/platform/storage/database";
+import { createSecretVault } from "@/platform/storage/secret-vault";
 import { createSessionStore } from "@/platform/storage/session-store";
 import { App } from "@/ui/App";
 
@@ -18,10 +21,22 @@ const monitor = createSessionMonitor({
   sync: client.sync,
   onSessionChanged: client.onSessionChanged,
 });
+const { name, version } = browser.runtime.getManifest();
+const exporter = createSessionExporter({
+  store,
+  vault: createSecretVault(browser.storage.session),
+  creator: { name, version },
+});
 void monitor.start();
 
 createRoot(container).render(
   <StrictMode>
-    <App monitor={monitor} send={client.send} activeTabId={activeTabId} />
+    <App
+      monitor={monitor}
+      send={client.send}
+      activeTabId={activeTabId}
+      exporter={exporter}
+      download={downloadZip}
+    />
   </StrictMode>,
 );

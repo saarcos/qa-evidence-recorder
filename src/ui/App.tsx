@@ -1,6 +1,8 @@
 import { useState, useSyncExternalStore } from "react";
+import type { SessionExporter } from "@/application/export-session";
 import type { SessionMonitor } from "@/application/session-monitor";
 import type { CommandResult, SessionCommand } from "@/core/model/session-command";
+import { ExportPanel } from "./export/ExportPanel";
 import { errorMessage } from "./session/messages";
 import { SessionView, type SessionAction } from "./session/SessionView";
 import "./app.css";
@@ -9,9 +11,11 @@ export interface AppProps {
   monitor: SessionMonitor;
   send: (command: SessionCommand) => Promise<CommandResult>;
   activeTabId: () => Promise<number | null>;
+  exporter: SessionExporter;
+  download: (fileName: string, content: Uint8Array<ArrayBuffer>) => void;
 }
 
-export function App({ monitor, send, activeTabId }: AppProps) {
+export function App({ monitor, send, activeTabId, exporter, download }: AppProps) {
   const state = useSyncExternalStore(monitor.subscribe, monitor.current);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -43,6 +47,8 @@ export function App({ monitor, send, activeTabId }: AppProps) {
     }
   }
 
+  const saved = state.type === "session" && state.session.status === "stopped" && state.session;
+
   return (
     <main>
       <h1>QA Evidence Recorder</h1>
@@ -58,6 +64,9 @@ export function App({ monitor, send, activeTabId }: AppProps) {
           void handleAction(action);
         }}
       />
+      {saved && (
+        <ExportPanel key={saved.id} sessionId={saved.id} exporter={exporter} download={download} />
+      )}
     </main>
   );
 }

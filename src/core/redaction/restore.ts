@@ -1,4 +1,6 @@
 import type { CapturedBody, Header, NetworkEntry } from "../model/network";
+import { PERMANENT_MARKER, type RecoverableToken } from "./markers";
+import { createScrubber } from "./scrubber";
 
 export interface RestoredEntry {
   entry: NetworkEntry;
@@ -6,6 +8,19 @@ export interface RestoredEntry {
 }
 
 const RESTORABLE = /"\[REDACTED:([a-z0-9-]+)#\]"|\[REDACTED:([a-z0-9-]+)\]/g;
+
+export function restorableTokens(
+  tokens: readonly RecoverableToken[],
+  extraKeys: readonly string[],
+): Map<string, string> {
+  const { labelled } = createScrubber({ extraKeys, createId: () => "restorable" });
+  return new Map(
+    tokens.map(({ id, value }) => [
+      id,
+      labelled("token", value) === PERMANENT_MARKER ? PERMANENT_MARKER : value,
+    ]),
+  );
+}
 
 export function restoreNetworkEntry(
   entry: NetworkEntry,
