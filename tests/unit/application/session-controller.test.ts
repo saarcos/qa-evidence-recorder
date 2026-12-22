@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { RestrictedPageError } from "@/application/ports";
 import { consoleDraft, setup } from "./setup";
 
 const TAB = 7;
@@ -39,16 +40,23 @@ describe("start and stop", () => {
 
   it("explains a failed connection and leaves no session", async () => {
     const { connection, controller, store } = setup();
-    connection.connect.mockRejectedValueOnce(new Error("Cannot access a chrome:// URL"));
+    connection.connect.mockRejectedValueOnce(new Error("Blocked by policy"));
     expect(await controller.start(TAB)).toEqual({
       ok: false,
       error: {
         type: "connection-failed",
-        message: "Cannot access a chrome:// URL",
+        message: "Blocked by policy",
       },
     });
     expect(await store.sessions()).toEqual([]);
     expect((await controller.start(TAB)).ok).toBe(true);
+  });
+
+  it("tells a protected page from other failures", async () => {
+    const { connection, controller, store } = setup();
+    connection.connect.mockRejectedValueOnce(new RestrictedPageError());
+    expect(await controller.start(TAB)).toEqual({ ok: false, error: { type: "page-restricted" } });
+    expect(await store.sessions()).toEqual([]);
   });
 
   it("rejects stop without a session", async () => {

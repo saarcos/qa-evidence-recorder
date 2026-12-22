@@ -1,4 +1,5 @@
 import type { SessionStore } from "@/application/ports";
+import type { NetworkEntry } from "@/core/model/network";
 import type { Redacted } from "@/core/redaction/redact";
 import type { DatabaseConnection } from "./database";
 import type { EvidenceSchema } from "./migrations";
@@ -10,6 +11,8 @@ const EVIDENCE_STORES = [
   "screenshots",
 ] as const;
 const ALL_STORES = ["sessions", ...EVIDENCE_STORES] as const;
+
+const FIRST_ERROR_STATUS = 400;
 
 const inSession = (sessionId: string) =>
   IDBKeyRange.bound([sessionId, -Infinity], [sessionId, Infinity]);
@@ -132,6 +135,32 @@ export function createSessionStore(connect: DatabaseConnection): SessionStore {
           .openCursor(range, "prev"),
       ]);
       return Math.max(event?.value.seq ?? 0, entry?.value.seq ?? 0);
+    },
+
+    async counters(sessionId) {
+      const transaction = (await connect()).transaction(["events", "networkEntries"]);
+      const byLevel = transaction.objectStore("events").index("byLevel");
+      const entries = transaction.objectStore("networkEntries");
+      const withErrorStatus = (state: NetworkEntry["state"]) =>
+        entries
+          .index("byStatus")
+          .count(
+            IDBKeyRange.bound([sessionId, state, FIRST_ERROR_STATUS], [sessionId, state, Infinity]),
+          );
+      const [consoleMessages, consoleErrors, requests, ...failures] = await Promise.all([
+        byLevel.count(IDBKeyRange.bound([sessionId], [sessionId, []])),
+        byLevel.count([sessionId, "error"]),
+        entries.index("bySession").count(inSession(sessionId)),
+        entries.index("byState").count([sessionId, "failed"]),
+        withErrorStatus("pending"),
+        withErrorStatus("finished"),
+      ]);
+      return {
+        consoleMessages,
+        consoleErrors,
+        requests,
+        failedRequests: failures.reduce((total, count) => total + count, 0),
+      };
     },
   };
 }
