@@ -1,0 +1,43 @@
+import type { Bug, Screenshot } from "@/core/model/bug";
+import type { SessionEvent } from "@/core/model/events";
+import type { NetworkEntry } from "@/core/model/network";
+import type { Session } from "@/core/model/session";
+import type { RecoverableToken } from "@/core/redaction/markers";
+import type { Redacted } from "@/core/redaction/redact";
+
+export interface EvidenceBatch {
+  session?: Redacted<Session>;
+  events?: Redacted<SessionEvent>[];
+  networkEntries?: Redacted<NetworkEntry>[];
+  bugs?: Redacted<Bug>[];
+  screenshots?: Redacted<Screenshot>[];
+}
+
+export interface SessionStore {
+  save: (batch: EvidenceBatch) => Promise<void>;
+  deleteSession: (sessionId: string) => Promise<void>;
+  session: (sessionId: string) => Promise<Session | null>;
+  sessions: () => Promise<Session[]>;
+  events: (sessionId: string) => Promise<SessionEvent[]>;
+  networkEntries: (sessionId: string) => Promise<NetworkEntry[]>;
+  latestNetworkEntry: (
+    sessionId: string,
+    requestId: string,
+  ) => Promise<NetworkEntry | null>;
+  bugs: (sessionId: string) => Promise<Bug[]>;
+  screenshots: (sessionId: string) => Promise<Screenshot[]>;
+  lastSeq: (sessionId: string) => Promise<number>;
+}
+
+export interface VaultWriteResult {
+  unstoredIds: string[];
+}
+
+export interface SecretVault {
+  add: (
+    sessionId: string,
+    tokens: RecoverableToken[],
+  ) => Promise<VaultWriteResult>;
+  tokens: (sessionId: string) => Promise<RecoverableToken[]>;
+  clear: (sessionId: string) => Promise<void>;
+}
