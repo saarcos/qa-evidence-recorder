@@ -1,5 +1,5 @@
 import type { Bug, Screenshot } from "@/core/model/bug";
-import type { SessionEvent } from "@/core/model/events";
+import type { GapReason, SessionEvent } from "@/core/model/events";
 import type { NetworkEntry } from "@/core/model/network";
 import type { Session } from "@/core/model/session";
 import type { RecoverableToken } from "@/core/redaction/markers";
@@ -20,10 +20,7 @@ export interface SessionStore {
   sessions: () => Promise<Session[]>;
   events: (sessionId: string) => Promise<SessionEvent[]>;
   networkEntries: (sessionId: string) => Promise<NetworkEntry[]>;
-  latestNetworkEntry: (
-    sessionId: string,
-    requestId: string,
-  ) => Promise<NetworkEntry | null>;
+  latestNetworkEntry: (sessionId: string, requestId: string) => Promise<NetworkEntry | null>;
   bugs: (sessionId: string) => Promise<Bug[]>;
   screenshots: (sessionId: string) => Promise<Screenshot[]>;
   lastSeq: (sessionId: string) => Promise<number>;
@@ -34,10 +31,23 @@ export interface VaultWriteResult {
 }
 
 export interface SecretVault {
-  add: (
-    sessionId: string,
-    tokens: RecoverableToken[],
-  ) => Promise<VaultWriteResult>;
+  add: (sessionId: string, tokens: RecoverableToken[]) => Promise<VaultWriteResult>;
   tokens: (sessionId: string) => Promise<RecoverableToken[]>;
   clear: (sessionId: string) => Promise<void>;
+}
+
+export interface Disconnection {
+  tabId: number;
+  reason: Extract<GapReason, "debugger-detached" | "tab-closed">;
+}
+
+export interface DebuggerPort {
+  connect: (tabId: number) => Promise<void>;
+  disconnect: (tabId: number) => Promise<void>;
+  isConnected: (tabId: number) => Promise<boolean>;
+  onDisconnected: (listener: (disconnection: Disconnection) => void) => void;
+}
+
+export interface Clock {
+  now: () => number;
 }
