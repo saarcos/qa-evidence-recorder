@@ -26,6 +26,18 @@ export function BugCard({ bug, number, actions, onEdit }: BugCardProps) {
           {SEVERITY_LABELS[bug.severity]} · {markedTime(bug)}
           {note !== null && ` · ${note}`}
         </small>
+        {!isDraft && actions.openPrompt && (
+          <button
+            type="button"
+            className="text-button"
+            aria-label={`AI prompt for ${name}`}
+            onClick={() => {
+              actions.openPrompt?.(bug);
+            }}
+          >
+            AI prompt
+          </button>
+        )}
       </div>
       {screenshotId !== undefined && (
         <ScreenshotPreview

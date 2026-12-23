@@ -83,7 +83,10 @@ function gapText({ reason, resumedAt }: GapEvent, startedAt: number): string {
   return `Recording interrupted: ${GAP_REASONS[reason]}. ${end}`;
 }
 
-function repeatsFailedRequest({ text }: ConsoleEvent, failedUrls: ReadonlySet<string>): boolean {
+export function repeatsFailedRequest(
+  { text }: ConsoleEvent,
+  failedUrls: ReadonlySet<string>,
+): boolean {
   return text.startsWith(FAILED_RESOURCE) && failedUrls.has(text.split(" ").at(-1) ?? "");
 }
 

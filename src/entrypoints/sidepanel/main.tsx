@@ -4,6 +4,7 @@ import { browser } from "wxt/browser";
 import { createSessionExporter } from "@/application/export-session";
 import { createSessionMonitor } from "@/application/session-monitor";
 import { activeTabId } from "@/platform/browser/active-tab";
+import { copyText } from "@/platform/browser/clipboard";
 import { downloadZip } from "@/platform/browser/download";
 import { markBugShortcut } from "@/platform/browser/mark-bug-shortcut";
 import { createSettingsStore } from "@/platform/browser/settings";
@@ -44,6 +45,7 @@ createRoot(container).render(
       markBugShortcut={markBugShortcut}
       screenshot={store.screenshot}
       download={downloadZip}
+      copyText={copyText}
     />
   </StrictMode>,
 );

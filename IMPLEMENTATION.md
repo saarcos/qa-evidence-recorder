@@ -151,7 +151,7 @@ Salen dos resultados por bug:
 
 Para ahorrar tokens, `prompt.md` incluye solo:
 
-- Los últimos 15 pasos antes del bug (configurable).
+- Los últimos 15 pasos antes del bug.
 - Errores de consola agrupados, con las primeras 5 líneas del stack.
 - Requests fallidos: método, URL, estado y los primeros 500 caracteres de la respuesta.
 - Scripts asociados al bug, con el resultado recortado a 500 caracteres.
@@ -1113,6 +1113,8 @@ El recorder se prueba en Chromium y no con un DOM simulado: así no hace falta o
 
 #### T-17: Prompt para IA
 
+**Estado:** hecho el 2026-12-23
+
 **Depende de:** T-16
 
 **Qué se construye.** `prompt.md` con los límites de 2.5, tokens aproximados y botón **Copy prompt**.
@@ -1120,16 +1122,20 @@ El recorder se prueba en Chromium y no con un DOM simulado: así no hace falta o
 **Archivos esperados**
 
 - `src/core/ticket/prompt.ts`
+- `src/application/export-session.ts`
+- `src/platform/browser/clipboard.ts`
 - `src/ui/bugs/PromptPreview.tsx`
+- `src/ui/components/TemplateChoice.tsx`
+- `src/ui/settings/use-template-choice.ts`
 - `tests/unit/ticket/prompt.test.ts`
 
 **Resultado final.** Un texto compacto que se pega en cualquier IA.
 
 **Criterios de aceptación**
 
-- [ ] Respeta los límites de pasos, stack y respuesta.
-- [ ] Los logs y respuestas van delimitados como datos.
-- [ ] Nunca incluye el HAR completo.
+- [x] Respeta los límites de pasos, stack y respuesta.
+- [x] Los logs y respuestas van delimitados como datos.
+- [x] Nunca incluye el HAR completo.
 
 #### T-18: Scripts de consola
 
@@ -1340,6 +1346,11 @@ No se empiezan sin aprobación de Sebastián. Se detallan cuando toque.
 - **Variable desconocida:** se deja como está en el ticket y avisan el editor y la pantalla de exportación.
 - **Sección de scripts vacía:** desaparece con su título. Hasta T-18 ocurre siempre.
 - **Texto en `ticket.md`:** lo que viene de la página va como código. Lo que escribe el tester conserva su Markdown, porque el ticket es suyo.
+- **Qué pide el prompt:** solo el ticket y una lista de datos que faltan, sin sugerir la causa. Elegido por Sebastián el 2026-12-23, porque la IA no ve el código y una hipótesis equivocada desvía al desarrollador.
+- **Vista previa del prompt:** el texto se muestra completo antes de copiarlo, porque irá a un servicio externo y puede traer datos personales que la censura no detecta. Solo con la sesión detenida, para incluir lo que pasó después del bug.
+- **Orden del recorte:** primero se censura y después se corta, para que un token a medias no quede sin reconocer.
+- **Límites añadidos al prompt:** los errores y requests idénticos se juntan, y de cada tipo entran los 20 últimos distintos. Mensajes y URLs también se cortan a 500 caracteres.
+- **Portapapeles:** se escribe tras un clic en el panel, así que no hace falta el permiso `clipboardWrite`.
 - **Datos que el HAR no tiene:** la versión de HTTP sale como `unknown` y los tamaños transferidos como `-1`, porque no se registran.
 
 ### 9.2 Pendientes de Sebastián

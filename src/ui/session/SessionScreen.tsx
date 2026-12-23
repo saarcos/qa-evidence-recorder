@@ -29,6 +29,7 @@ interface SessionScreenProps {
   onSessions: () => void;
   onSettings: () => void;
   onExport: () => void;
+  onPrompt: (bugId: string) => void;
 }
 
 export function SessionScreen({
@@ -45,6 +46,7 @@ export function SessionScreen({
   onSessions,
   onSettings,
   onExport,
+  onPrompt,
 }: SessionScreenProps) {
   const { session, counters, actions, screenshots, marks } = state;
   const sessionId = session.id;
@@ -62,6 +64,11 @@ export function SessionScreen({
     remove: ({ id }) => {
       void change({ type: "delete-bug", sessionId, bugId: id });
     },
+    ...(isStopped && {
+      openPrompt: ({ id }) => {
+        onPrompt(id);
+      },
+    }),
   };
 
   function describe(bugId: string): void {

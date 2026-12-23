@@ -6,7 +6,8 @@ import { environmentText } from "@/core/report/environment-text";
 import { Icon } from "../components/Icon";
 import { Notice } from "../components/Notice";
 import { ScreenBar } from "../components/ScreenBar";
-import { UnknownVariables } from "../components/UnknownVariables";
+import { TemplateChoice } from "../components/TemplateChoice";
+import { useTemplateChoice } from "../settings/use-template-choice";
 import type { EditableSettings } from "../settings/use-settings";
 import { tokenNotice } from "./notices";
 
@@ -41,12 +42,9 @@ export function ExportPanel({
   const [tokens, setTokens] = useState<TokenAvailability | null>(null);
   const [withTokens, setWithTokens] = useState(false);
   const [step, setStep] = useState<Step>("ready");
-  const [chosenTemplateId, setChosenTemplateId] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const templates = editable.settings?.ticketTemplates ?? [];
-  const templateId = chosenTemplateId ?? editable.settings?.lastTemplateId;
-  const template = templates.find(({ id }) => id === templateId) ?? templates[0];
+  const { templates, template, choose } = useTemplateChoice(editable.settings);
   const shownProblem = problem ?? editable.problem;
 
   useEffect(() => {
@@ -134,25 +132,12 @@ export function ExportPanel({
           </div>
         </dl>
         {bugs > 0 && template && (
-          <section className="fields" aria-label="Ticket template">
-            <label>
-              Ticket template
-              <select
-                value={template.id}
-                disabled={step !== "ready"}
-                onChange={(event) => {
-                  setChosenTemplateId(event.target.value);
-                }}
-              >
-                {templates.map(({ id, name }) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <UnknownVariables template={template.text} />
-          </section>
+          <TemplateChoice
+            templates={templates}
+            template={template}
+            disabled={step !== "ready"}
+            onChoose={choose}
+          />
         )}
         <fieldset className="choices">
           <legend>Network log (HAR)</legend>

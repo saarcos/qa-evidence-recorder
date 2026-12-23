@@ -2,6 +2,7 @@ const PATHS = {
   back: "M19 12H5M11 6l-6 6 6 6",
   camera: "M3 7.5h4L8.5 5h7L17 7.5h4V19H3zM12 9.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z",
   check: "M4.5 12.5l5 5 10-11",
+  copy: "M9 9h11v11H9zM15 9V4H4v11h5",
   download: "M12 4v11M7 10.5l5 5 5-5M4 20h16",
   edit: "M4 20l1-4.5L16.5 4 20 7.5 8.5 19z",
   flag: "M5 21V4M5 4h12l-2.5 4.5L17 13H5",

@@ -16,6 +16,7 @@ import { restorableTokens, restoreNetworkEntry } from "@/core/redaction/restore"
 import { bugFolder, localDate, localTime, screenshotFile } from "@/core/report/file-names";
 import { bugConsole, sessionReport } from "@/core/report/report";
 import { timeline } from "@/core/report/timeline";
+import { bugPrompt } from "@/core/ticket/prompt";
 import { bugTicket } from "@/core/ticket/ticket";
 import type { SecretVault, SessionStore, SettingsStore } from "./ports";
 
@@ -24,6 +25,12 @@ export type HarContent = "redacted" | "real-tokens";
 export interface ExportRequest {
   sessionId: string;
   har: HarContent;
+  templateId: string;
+}
+
+export interface PromptRequest {
+  sessionId: string;
+  bugId: string;
   templateId: string;
 }
 
@@ -40,6 +47,7 @@ export interface TokenAvailability {
 export interface SessionExporter {
   tokenAvailability: (sessionId: string) => Promise<TokenAvailability>;
   exportSession: (request: ExportRequest) => Promise<SessionArchive>;
+  bugPrompt: (request: PromptRequest) => Promise<string>;
 }
 
 interface ExporterDependencies {
@@ -49,6 +57,8 @@ interface ExporterDependencies {
   settings: Pick<SettingsStore, "read">;
 }
 
+const REDACTED_HAR = "network.har";
+const UNREDACTED_HAR = "network.UNREDACTED.har";
 const NO_TOKENS: ReadonlyMap<string, string> = new Map();
 
 const folderName = (startedAt: number) =>
@@ -109,6 +119,86 @@ export function createSessionExporter({
   creator,
   settings,
 }: ExporterDependencies): SessionExporter {
+  async function cleanEvidence(sessionId: string, templateId: string) {
+    const [
+      session,
+      events,
+      entries,
+      bugs,
+      screenshots,
+      storedTokens,
+      { redactionKeys, bugWindow, ticketTemplates },
+    ] = await Promise.all([
+      store.session(sessionId),
+      store.events(sessionId),
+      store.networkEntries(sessionId),
+      store.bugs(sessionId),
+      store.screenshots(sessionId),
+      vault.tokens(sessionId),
+      settings.read(),
+    ]);
+    if (!session) throw new Error("The session no longer exists");
+    if (session.status !== "stopped") throw new Error("Stop the session before exporting it");
+
+    const template = ticketTemplates.find(({ id }) => id === templateId);
+    if (!template) throw new Error("The ticket template no longer exists");
+
+    const tokens: RecoverableToken[] = [...storedTokens];
+    const knownTokens = new Map(tokens.map(({ id, value }) => [value, id]));
+    const options = {
+      createId: () => crypto.randomUUID(),
+      extraKeys: redactionKeys,
+      knownTokens,
+    };
+    const cleaned = <T>({ data, newTokens }: RedactionResult<T>): T => {
+      for (const token of newTokens) knownTokens.set(token.value, token.id);
+      tokens.push(...newTokens);
+      return data.value;
+    };
+    const cleanSession = cleaned(redactSession(session, options));
+    const cleanEvents = events.map((event) => cleaned(redactEvent(event, options)));
+    const cleanEntries = entries.map((entry) => cleaned(redactNetworkEntry(entry, options)));
+    const cleanBugs = bugs.map((bug) => cleaned(redactBug(bug, options)));
+    const savedScreenshots = placeScreenshots(
+      cleanBugs,
+      screenshots.map((screenshot) => cleaned(redactScreenshot(screenshot, options))),
+    );
+    const consoleTexts = cleanBugs.flatMap((bug, index) => {
+      const text = bugConsole(cleanSession, cleanEvents, bug, bugWindow);
+      const file = `bugs/${bugFolder(bug, index)}/console.txt`;
+      return text === null ? [] : [{ bugId: bug.id, file, text }];
+    });
+
+    const ticketContent = (bug: Bug, index: number, networkFile: string) => {
+      const path = `bugs/${bugFolder(bug, index)}/`;
+      const ownFiles = [...savedScreenshots, ...consoleTexts]
+        .filter(({ file }) => file.startsWith(path))
+        .map(({ file }) => file.slice(path.length));
+      const content = {
+        template: template.text,
+        session: cleanSession,
+        bug,
+        events: cleanEvents,
+        files: [...ownFiles, "report.md", networkFile],
+        bugWindow,
+      };
+      return { path, content };
+    };
+
+    return {
+      session: cleanSession,
+      events: cleanEvents,
+      entries: cleanEntries,
+      bugs: cleanBugs,
+      savedScreenshots,
+      consoleTexts,
+      tokens,
+      redactionKeys,
+      bugWindow,
+      ticketContent,
+    };
+  }
+
   return {
     async tokenAvailability(sessionId) {
       const [entries, tokens] = await Promise.all([
@@ -120,94 +210,51 @@ export function createSessionExporter({
       return { used: used.size, missing: used.difference(available).size };
     },
 
+    async bugPrompt({ sessionId, bugId, templateId }) {
+      const { bugs, entries, ticketContent } = await cleanEvidence(sessionId, templateId);
+      const index = bugs.findIndex(({ id }) => id === bugId);
+      const bug = bugs[index];
+      if (!bug) throw new Error("The bug no longer exists");
+      if (bug.status === "draft") throw new Error("Add a title to the bug first");
+      return bugPrompt({ ...ticketContent(bug, index, REDACTED_HAR).content, entries });
+    },
+
     async exportSession({ sessionId, har, templateId }) {
-      const [
+      const {
         session,
         events,
         entries,
         bugs,
-        screenshots,
-        storedTokens,
-        { redactionKeys, bugWindow, ticketTemplates },
-      ] = await Promise.all([
-        store.session(sessionId),
-        store.events(sessionId),
-        store.networkEntries(sessionId),
-        store.bugs(sessionId),
-        store.screenshots(sessionId),
-        vault.tokens(sessionId),
-        settings.read(),
-      ]);
-      if (!session) throw new Error("The session no longer exists");
-      if (session.status !== "stopped") throw new Error("Stop the session before exporting it");
-
+        savedScreenshots,
+        consoleTexts,
+        tokens,
+        redactionKeys,
+        bugWindow,
+        ticketContent,
+      } = await cleanEvidence(sessionId, templateId);
       if (bugs.some(({ status }) => status === "draft")) {
         throw new Error("Add a title to every bug, or delete it, before exporting");
       }
 
-      const template = ticketTemplates.find(({ id }) => id === templateId);
-      if (!template) throw new Error("The ticket template no longer exists");
-
-      const tokens: RecoverableToken[] = [...storedTokens];
-      const knownTokens = new Map(tokens.map(({ id, value }) => [value, id]));
-      const options = {
-        createId: () => crypto.randomUUID(),
-        extraKeys: redactionKeys,
-        knownTokens,
-      };
-      const cleaned = <T>({ data, newTokens }: RedactionResult<T>): T => {
-        for (const token of newTokens) knownTokens.set(token.value, token.id);
-        tokens.push(...newTokens);
-        return data.value;
-      };
-      const cleanSession = cleaned(redactSession(session, options));
-      const cleanEvents = events.map((event) => cleaned(redactEvent(event, options)));
-      const cleanEntries = entries.map((entry) => cleaned(redactNetworkEntry(entry, options)));
-      const cleanBugs = bugs.map((bug) => cleaned(redactBug(bug, options)));
-      const savedScreenshots = placeScreenshots(
-        cleanBugs,
-        screenshots.map((screenshot) => cleaned(redactScreenshot(screenshot, options))),
-      );
-
-      const harFile = (exported: NetworkEntry[]) => jsonFile(createHar(exported, creator));
-      const networkFile = har === "redacted" ? "network.har" : "network.UNREDACTED.har";
+      const networkFile = har === "redacted" ? REDACTED_HAR : UNREDACTED_HAR;
       const exportedEntries = () => {
-        if (har === "redacted") return cleanEntries;
+        if (har === "redacted") return entries;
         const values = restorableTokens(tokens, redactionKeys);
-        return cleanEntries.map((entry) => restoreNetworkEntry(entry, values).entry);
+        return entries.map((entry) => restoreNetworkEntry(entry, values).entry);
       };
-      const consoleTexts = cleanBugs.flatMap((bug, index) => {
-        const text = bugConsole(cleanSession, cleanEvents, bug, bugWindow);
-        const file = `bugs/${bugFolder(bug, index)}/console.txt`;
-        return text === null ? [] : [{ bugId: bug.id, file, text }];
-      });
-      const rows = timeline({
-        session: cleanSession,
-        events: cleanEvents,
-        entries: cleanEntries,
-        bugs: cleanBugs,
-      });
-      const tickets = cleanBugs.map((bug, index): [string, Uint8Array] => {
-        const bugPath = `bugs/${bugFolder(bug, index)}/`;
-        const ownFiles = [...savedScreenshots, ...consoleTexts]
-          .filter(({ file }) => file.startsWith(bugPath))
-          .map(({ file }) => file.slice(bugPath.length));
-        const ticket = bugTicket({
-          template: template.text,
-          session: cleanSession,
-          bug,
-          events: cleanEvents,
-          rows,
-          files: [...ownFiles, "report.md", networkFile],
-          bugWindow,
-        });
-        return [`${bugPath}ticket.md`, strToU8(ticket)];
+      const rows = timeline({ session, events, entries, bugs });
+      const tickets = bugs.flatMap((bug, index): [string, Uint8Array][] => {
+        const { path, content } = ticketContent(bug, index, networkFile);
+        return [
+          [`${path}ticket.md`, strToU8(bugTicket({ ...content, rows }))],
+          [`${path}prompt.md`, strToU8(bugPrompt({ ...content, entries }))],
+        ];
       });
       const report = sessionReport({
-        session: cleanSession,
-        events: cleanEvents,
-        entries: cleanEntries,
-        bugs: cleanBugs,
+        session,
+        events,
+        entries,
+        bugs,
         images: savedScreenshots.map(({ screenshot: { id, takenAt }, file }) => ({
           id,
           takenAt,
@@ -223,9 +270,9 @@ export function createSessionExporter({
         [folder]: {
           "report.md": strToU8(report),
           "session.json": jsonFile({
-            session: cleanSession,
-            events: cleanEvents,
-            bugs: cleanBugs,
+            session,
+            events,
+            bugs,
             screenshots: savedScreenshots.map(({ screenshot: { id, takenAt, url }, file }) => ({
               id,
               takenAt,
@@ -233,8 +280,8 @@ export function createSessionExporter({
               file,
             })),
           }),
-          "console.json": jsonFile(consoleLog(cleanEvents)),
-          [networkFile]: harFile(exportedEntries()),
+          "console.json": jsonFile(consoleLog(events)),
+          [networkFile]: jsonFile(createHar(exportedEntries(), creator)),
           ...Object.fromEntries(consoleTexts.map(({ file, text }) => [file, strToU8(text)])),
           ...Object.fromEntries(tickets),
           ...(await imageFiles(savedScreenshots)),
