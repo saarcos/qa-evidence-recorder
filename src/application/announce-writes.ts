@@ -1,11 +1,14 @@
-import type { SessionStore } from "./ports";
+import type { EvidenceBatch, SessionStore } from "./ports";
 
-export function announceWrites(store: SessionStore, announce: () => void): SessionStore {
+export function announceWrites(
+  store: SessionStore,
+  announce: (batch?: EvidenceBatch) => void,
+): SessionStore {
   return {
     ...store,
     async save(batch) {
       await store.save(batch);
-      announce();
+      announce(batch);
     },
     async deleteSession(sessionId) {
       await store.deleteSession(sessionId);

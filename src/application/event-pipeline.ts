@@ -1,9 +1,12 @@
+import type { Bug, Screenshot } from "@/core/model/bug";
 import type { EventDraft, NetworkEntryDraft } from "@/core/model/draft";
 import type { SessionEvent } from "@/core/model/events";
 import type { Session } from "@/core/model/session";
 import {
+  redactBug,
   redactEvent,
   redactNetworkEntry,
+  redactScreenshot,
   redactSession,
   type RedactionResult,
 } from "@/core/redaction/redact";
@@ -14,6 +17,8 @@ export interface EvidenceWrite {
   drafts?: EventDraft[];
   updatedEvents?: SessionEvent[];
   networkEntries?: NetworkEntryDraft[];
+  bugs?: Bug[];
+  screenshots?: Screenshot[];
 }
 
 export interface EventPipeline {
@@ -104,9 +109,20 @@ export function createEventPipeline({
       networkEntries.push(await redact(redactNetworkEntry({ ...entry, seq }, options)));
     }
 
+    const bugs = [];
+    for (const bug of writes.flatMap((write) => write.bugs ?? [])) {
+      bugs.push(await redact(redactBug(bug, options)));
+    }
+    const screenshots = [];
+    for (const screenshot of writes.flatMap((write) => write.screenshots ?? [])) {
+      screenshots.push(await redact(redactScreenshot(screenshot, options)));
+    }
+
     await store.save({
       events,
       networkEntries,
+      bugs,
+      screenshots,
       ...(session && {
         session: await redact(redactSession(session, options)),
       }),
@@ -133,7 +149,8 @@ export function createEventPipeline({
         for (const { resolve } of batch) resolve();
       } catch (error) {
         const lostEvidence = batch.some(
-          ({ drafts, networkEntries }) => drafts?.length || networkEntries?.length,
+          ({ drafts, networkEntries, bugs, screenshots }) =>
+            drafts?.length || networkEntries?.length || bugs?.length || screenshots?.length,
         );
         if (cursor?.sessionId === sessionId && lostEvidence) cursor.failedAt ??= clock.now();
         for (const { reject } of batch) reject(error);

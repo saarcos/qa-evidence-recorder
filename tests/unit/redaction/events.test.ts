@@ -66,6 +66,7 @@ describe("other evidence", () => {
         title: "Login fails",
         actual: "password=hunter2 is rejected",
         severity: "high",
+        capture: "taken",
         screenshotIds: [],
         scriptIds: [],
       },

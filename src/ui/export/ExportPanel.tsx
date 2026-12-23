@@ -4,6 +4,7 @@ import { tokenNotice } from "./notices";
 
 interface ExportPanelProps {
   sessionId: string;
+  screenshots: number;
   exporter: SessionExporter;
   download: (fileName: string, content: Uint8Array<ArrayBuffer>) => void;
 }
@@ -12,7 +13,7 @@ type Step = "ready" | "confirming" | "exporting";
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-export function ExportPanel({ sessionId, exporter, download }: ExportPanelProps) {
+export function ExportPanel({ sessionId, screenshots, exporter, download }: ExportPanelProps) {
   const [tokens, setTokens] = useState<TokenAvailability | null>(null);
   const [withTokens, setWithTokens] = useState(false);
   const [step, setStep] = useState<Step>("ready");
@@ -52,7 +53,13 @@ export function ExportPanel({ sessionId, exporter, download }: ExportPanelProps)
   return (
     <section className="export" aria-labelledby="export-title">
       <h2 id="export-title">Export evidence</h2>
-      <p>A .zip with the session, the console and the network log (HAR).</p>
+      <p>A .zip with the session, bugs, screenshots, console and network log (HAR).</p>
+      {screenshots > 0 && (
+        <p role="note" className="warning">
+          Screenshots are exported exactly as the page looked. Passwords, tokens and personal data
+          visible in them are not hidden, so check each image before sharing it.
+        </p>
+      )}
       <label className="choice">
         <input
           type="checkbox"

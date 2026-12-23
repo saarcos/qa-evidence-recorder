@@ -5,7 +5,7 @@ export type HarnessRequest =
   | { type: "start" | "reconnect" | "lose-connection"; tabId: number }
   | { type: "stop" | "sessions" | "worker-id" }
   | { type: "log"; sessionId: string; texts: string[] }
-  | { type: "events" | "network"; sessionId: string };
+  | { type: "events" | "network" | "bugs"; sessionId: string };
 
 const workerId = crypto.randomUUID();
 const { controller, pipeline, store } = startBackground();
@@ -30,6 +30,8 @@ function handle(request: HarnessRequest): Promise<unknown> {
       return Promise.resolve(workerId);
     case "events":
       return store.events(request.sessionId);
+    case "bugs":
+      return store.bugs(request.sessionId);
     case "network":
       return store.networkEntries(request.sessionId);
     case "log":

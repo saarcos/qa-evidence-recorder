@@ -4,11 +4,12 @@ import { Counters } from "./Counters";
 import { RecentSteps } from "./RecentSteps";
 import { errorMessage } from "./messages";
 
-export type SessionAction = "start" | "reconnect" | "stop";
+export type SessionAction = "start" | "reconnect" | "stop" | "mark-bug" | "take-screenshot";
 
 interface SessionViewProps {
   state: MonitorState;
   busy: boolean;
+  shortcut: string | null | undefined;
   onAction: (action: SessionAction) => void;
 }
 
@@ -29,8 +30,8 @@ const HINTS: Record<SessionStatus, string> = {
 
 const ACTIONS: Record<SessionStatus, SessionAction[]> = {
   starting: [],
-  recording: ["stop"],
-  interrupted: ["reconnect", "stop"],
+  recording: ["mark-bug", "take-screenshot", "stop"],
+  interrupted: ["reconnect", "mark-bug", "stop"],
   stopped: ["start"],
 };
 
@@ -38,12 +39,19 @@ const LABELS: Record<SessionAction, string> = {
   start: "Start",
   reconnect: "Reconnect",
   stop: "Stop",
+  "mark-bug": "Mark bug",
+  "take-screenshot": "Screenshot",
 };
 
 const timeOf = (epochMs: number) =>
   new Date(epochMs).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" });
 
-export function SessionView({ state, busy, onAction }: SessionViewProps) {
+const shortcutText = (shortcut: string | null) =>
+  shortcut === null
+    ? "Mark bug has no keyboard shortcut. Set one in chrome://extensions/shortcuts."
+    : `Mark bug from the page with ${shortcut}.`;
+
+export function SessionView({ state, busy, shortcut, onAction }: SessionViewProps) {
   const buttons = (actions: SessionAction[]) => (
     <div className="actions">
       {actions.map((action) => (
@@ -80,6 +88,7 @@ export function SessionView({ state, busy, onAction }: SessionViewProps) {
         </section>
       );
     case "session": {
+      const { screenshots } = state.counters;
       const { status, startedAt, endedAt } = state.session;
       return (
         <section>
@@ -99,6 +108,16 @@ export function SessionView({ state, busy, onAction }: SessionViewProps) {
             </p>
           )}
           {buttons(ACTIONS[status])}
+          {shortcut !== undefined && ACTIONS[status].includes("mark-bug") && (
+            <p className="hint">{shortcutText(shortcut)}</p>
+          )}
+          {screenshots > 0 && (
+            <p>
+              {screenshots === 1
+                ? "1 screenshot saved"
+                : `${String(screenshots)} screenshots saved`}
+            </p>
+          )}
           <RecentSteps actions={state.actions} />
         </section>
       );

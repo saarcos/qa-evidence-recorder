@@ -93,6 +93,7 @@ describe("counters", () => {
       consoleErrors: 1,
       requests: 6,
       failedRequests: 4,
+      screenshots: 0,
     });
   });
 
@@ -102,6 +103,7 @@ describe("counters", () => {
       consoleErrors: 0,
       requests: 0,
       failedRequests: 0,
+      screenshots: 0,
     });
   });
 });

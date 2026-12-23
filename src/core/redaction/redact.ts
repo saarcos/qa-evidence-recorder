@@ -88,6 +88,7 @@ function cleanBug(bug: Bug, { text, url }: Scrubber): Bug {
     ...bug,
     url: url(bug.url),
     title: text(bug.title),
+    ...(bug.dialogMessage !== undefined && { dialogMessage: text(bug.dialogMessage) }),
     ...(bug.summary !== undefined && { summary: text(bug.summary) }),
     ...(bug.actual !== undefined && { actual: text(bug.actual) }),
     ...(bug.expected !== undefined && { expected: text(bug.expected) }),

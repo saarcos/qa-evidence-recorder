@@ -1,9 +1,11 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { SessionExporter } from "@/application/export-session";
 import type { SettingsStore } from "@/application/ports";
 import type { SessionMonitor } from "@/application/session-monitor";
 import type { Session } from "@/core/model/session";
 import type { CommandResult, SessionCommand } from "@/core/model/session-command";
+import type { Screenshot } from "@/core/model/bug";
+import { BugsPanel } from "./bugs/BugsPanel";
 import { ExportPanel } from "./export/ExportPanel";
 import { errorMessage } from "./session/messages";
 import { BuildVersion } from "./session/BuildVersion";
@@ -18,17 +20,33 @@ export interface AppProps {
   activeTabId: () => Promise<number | null>;
   exporter: SessionExporter;
   settings: SettingsStore;
+  markBugShortcut: () => Promise<string | null>;
+  screenshot: (screenshotId: string) => Promise<Screenshot | null>;
   download: (fileName: string, content: Uint8Array<ArrayBuffer>) => void;
 }
 
-export function App({ monitor, send, activeTabId, exporter, settings, download }: AppProps) {
+export function App({
+  monitor,
+  send,
+  activeTabId,
+  exporter,
+  settings,
+  markBugShortcut,
+  screenshot,
+  download,
+}: AppProps) {
   const state = useSyncExternalStore(monitor.subscribe, monitor.current);
   const editable = useSettings(settings);
+  const [shortcut, setShortcut] = useState<string | null>();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
+  useEffect(() => {
+    void markBugShortcut().then(setShortcut);
+  }, [markBugShortcut]);
+
   async function commandFor(action: SessionAction): Promise<SessionCommand | null> {
-    if (action === "stop") return { type: "stop" };
+    if (action !== "start" && action !== "reconnect") return { type: action };
     const tabId = await activeTabId();
     return tabId === null ? null : { type: action, tabId };
   }
@@ -77,10 +95,24 @@ export function App({ monitor, send, activeTabId, exporter, settings, download }
       <SessionView
         state={state}
         busy={busy}
+        shortcut={shortcut}
         onAction={(action) => {
           void attempt(() => commandFor(action));
         }}
       />
+      {state.type === "session" && state.bugs.length > 0 && (
+        <BugsPanel
+          key={`bugs-${state.session.id}`}
+          bugs={state.bugs}
+          busy={busy}
+          screenshot={screenshot}
+          onSave={({ id, sessionId }, details) => {
+            void attempt(() =>
+              Promise.resolve({ type: "save-bug", sessionId, bugId: id, details }),
+            );
+          }}
+        />
+      )}
       {session && editable.settings && (
         <BuildVersion
           key={`version-${session.id}`}
@@ -92,10 +124,11 @@ export function App({ monitor, send, activeTabId, exporter, settings, download }
           }}
         />
       )}
-      {saved && (
+      {saved && state.type === "session" && (
         <ExportPanel
           key={`export-${saved.id}`}
           sessionId={saved.id}
+          screenshots={state.counters.screenshots}
           exporter={exporter}
           download={download}
         />

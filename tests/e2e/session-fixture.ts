@@ -6,6 +6,7 @@ import type { Page } from "@playwright/test";
 import { build } from "vite";
 import type { browser } from "wxt/browser";
 import type { SessionResult } from "@/application/session-controller";
+import type { Bug } from "@/core/model/bug";
 import type { SessionEvent } from "@/core/model/events";
 import type { NetworkEntry } from "@/core/model/network";
 import type { Session } from "@/core/model/session";
@@ -24,6 +25,7 @@ export interface Recorder {
   log: (sessionId: string, texts: string[]) => Promise<void>;
   sessions: () => Promise<Session[]>;
   events: (sessionId: string) => Promise<SessionEvent[]>;
+  bugs: (sessionId: string) => Promise<Bug[]>;
   network: (sessionId: string) => Promise<NetworkEntry[]>;
   stored: () => Promise<{ disk: string; memory: string }>;
   openTab: (url: string) => Promise<{ page: Page; tabId: number }>;
@@ -97,6 +99,7 @@ export const test = base.extend<{ panel: Page; recorder: Recorder }, { harnessPa
       },
       sessions: () => request({ type: "sessions" }),
       events: (sessionId) => request({ type: "events", sessionId }),
+      bugs: (sessionId) => request({ type: "bugs", sessionId }),
       network: (sessionId) => request({ type: "network", sessionId }),
       stored: () =>
         control.evaluate(async () => {

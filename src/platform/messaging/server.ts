@@ -1,4 +1,5 @@
 import type { Browser } from "wxt/browser";
+import type { BugDetails } from "@/core/model/bug";
 import type { CommandResult } from "@/core/model/session-command";
 import { parseMessage, type Message, type PanelRequest } from "./contract";
 
@@ -12,6 +13,9 @@ export interface RequestHandlers {
   reconnect: (tabId: number) => Promise<CommandResult>;
   stop: () => Promise<CommandResult>;
   setBuild: (sessionId: string, value: string) => Promise<CommandResult>;
+  markBug: () => Promise<CommandResult>;
+  takeScreenshot: () => Promise<CommandResult>;
+  saveBug: (sessionId: string, bugId: string, details: BugDetails) => Promise<CommandResult>;
 }
 
 const isPanelClosed = (error: unknown) =>
@@ -30,6 +34,12 @@ async function handle(request: PanelRequest, handlers: RequestHandlers): Promise
       return handlers.stop();
     case "set-build":
       return handlers.setBuild(request.sessionId, request.value);
+    case "mark-bug":
+      return handlers.markBug();
+    case "take-screenshot":
+      return handlers.takeScreenshot();
+    case "save-bug":
+      return handlers.saveBug(request.sessionId, request.bugId, request.details);
   }
 }
 
