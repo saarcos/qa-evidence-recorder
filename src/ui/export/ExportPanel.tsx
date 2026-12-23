@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import type { HarContent, SessionExporter, TokenAvailability } from "@/application/export-session";
 import type { SessionCounters } from "@/application/ports";
 import type { Session } from "@/core/model/session";
+import { environmentText } from "@/core/report/environment-text";
 import { Icon } from "../components/Icon";
 import { Notice } from "../components/Notice";
 import { ScreenBar } from "../components/ScreenBar";
-import { environmentText } from "../session/environment-text";
+import { UnknownVariables } from "../components/UnknownVariables";
+import type { EditableSettings } from "../settings/use-settings";
 import { tokenNotice } from "./notices";
 
 interface ExportPanelProps {
@@ -14,6 +16,7 @@ interface ExportPanelProps {
   bugs: number;
   steps: number;
   exporter: SessionExporter;
+  editable: EditableSettings;
   download: (fileName: string, content: Uint8Array<ArrayBuffer>) => void;
   onBack: () => void;
 }
@@ -30,6 +33,7 @@ export function ExportPanel({
   bugs,
   steps,
   exporter,
+  editable,
   download,
   onBack,
 }: ExportPanelProps) {
@@ -37,7 +41,13 @@ export function ExportPanel({
   const [tokens, setTokens] = useState<TokenAvailability | null>(null);
   const [withTokens, setWithTokens] = useState(false);
   const [step, setStep] = useState<Step>("ready");
+  const [chosenTemplateId, setChosenTemplateId] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+
+  const templates = editable.settings?.ticketTemplates ?? [];
+  const templateId = chosenTemplateId ?? editable.settings?.lastTemplateId;
+  const template = templates.find(({ id }) => id === templateId) ?? templates[0];
+  const shownProblem = problem ?? editable.problem;
 
   useEffect(() => {
     let shown = true;
@@ -55,11 +65,17 @@ export function ExportPanel({
   }, [exporter, sessionId]);
 
   async function exportWith(har: HarContent): Promise<void> {
+    if (!template) return;
     setStep("exporting");
     setProblem(null);
     try {
-      const { fileName, content } = await exporter.exportSession({ sessionId, har });
+      const { fileName, content } = await exporter.exportSession({
+        sessionId,
+        har,
+        templateId: template.id,
+      });
       download(fileName, content);
+      if (bugs > 0) await editable.save({ lastTemplateId: template.id });
     } catch (error) {
       setProblem(`The export failed: ${messageOf(error)}`);
     } finally {
@@ -117,6 +133,27 @@ export function ExportPanel({
             <dd>{environmentText(environment)}</dd>
           </div>
         </dl>
+        {bugs > 0 && template && (
+          <section className="fields" aria-label="Ticket template">
+            <label>
+              Ticket template
+              <select
+                value={template.id}
+                disabled={step !== "ready"}
+                onChange={(event) => {
+                  setChosenTemplateId(event.target.value);
+                }}
+              >
+                {templates.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <UnknownVariables template={template.text} />
+          </section>
+        )}
         <fieldset className="choices">
           <legend>Network log (HAR)</legend>
           <div className="card">
@@ -159,9 +196,9 @@ export function ExportPanel({
         </details>
       </div>
       <footer>
-        {problem !== null && (
+        {shownProblem !== null && (
           <p role="alert" className="error">
-            {problem}
+            {shownProblem}
           </p>
         )}
         {step === "confirming" ? (
@@ -195,7 +232,7 @@ export function ExportPanel({
           <div className="actions">
             <button
               type="button"
-              disabled={step === "exporting"}
+              disabled={step === "exporting" || !template}
               onClick={() => {
                 if (withTokens) setStep("confirming");
                 else void exportWith("redacted");

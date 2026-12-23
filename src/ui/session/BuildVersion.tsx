@@ -1,7 +1,7 @@
 import { useState, type SubmitEvent } from "react";
 import type { Build, Session } from "@/core/model/session";
 import { MAX_BUILD_LENGTH } from "@/core/normalize/build";
-import { environmentText } from "./environment-text";
+import { environmentText } from "@/core/report/environment-text";
 
 interface BuildVersionProps {
   session: Session;

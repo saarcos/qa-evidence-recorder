@@ -1,4 +1,4 @@
-import type { Environment } from "@/core/model/environment";
+import type { Environment } from "../model/environment";
 
 export function environmentText(environment: Environment | null): string {
   if (!environment) return "Environment not available.";

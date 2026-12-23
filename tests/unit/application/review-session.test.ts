@@ -1,6 +1,7 @@
 import { strFromU8, unzipSync } from "fflate";
 import { beforeEach, expect, it, vi } from "vitest";
 import { createSessionExporter } from "@/application/export-session";
+import { DEFAULT_TEMPLATE } from "@/core/model/ticket-template";
 import type { EventDraft } from "@/core/model/draft";
 import { memorySettings, setup } from "./setup";
 
@@ -41,7 +42,11 @@ async function exportedFiles() {
     creator: { name: "Recorder", version: "1.0" },
     settings: memorySettings(),
   });
-  const { content } = await exporter.exportSession({ sessionId: id, har: "redacted" });
+  const { content } = await exporter.exportSession({
+    sessionId: id,
+    har: "redacted",
+    templateId: DEFAULT_TEMPLATE.id,
+  });
   return Object.entries(unzipSync(content)).map(([path, bytes]) => ({
     path,
     text: strFromU8(bytes),

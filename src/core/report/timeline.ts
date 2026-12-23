@@ -50,7 +50,7 @@ export const shortened = (text: string) => {
 export const repeatText = (count: number, lastElapsed: number) =>
   count === 1 ? "" : ` (x${String(count)}, last at ${elapsedTime(lastElapsed)})`;
 
-const isAction = (event: SessionEvent): event is StepEvent | NavigationEvent =>
+export const isAction = (event: SessionEvent): event is StepEvent | NavigationEvent =>
   event.type === "step" || event.type === "navigation";
 
 function requestText(entry: NetworkEntry, site: string | undefined): string {
@@ -143,6 +143,9 @@ export function timeline({ session, events, entries, bugs }: Evidence): Timeline
     (a, b) => a.at - b.at || (a.seq === b.seq ? 0 : a.seq - b.seq),
   );
 }
+
+export const windowText = ({ beforeSeconds, afterSeconds }: BugWindow) =>
+  `${String(beforeSeconds)} s before to ${String(afterSeconds)} s after`;
 
 export function aroundBug<T extends { at: number; until?: number }>(
   items: readonly T[],

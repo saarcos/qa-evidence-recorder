@@ -105,21 +105,29 @@ Plantilla por defecto:
 **Summary:** {{summary}}
 
 **Description**
+
 Actual: {{actual}}
+
 Expected: {{expected}}
+
 Environment: {{environment}} | Build: {{build}}
+
 URL: {{url}}
 
 **Repro steps**
+
 {{steps}}
 
 **Acceptance criteria**
+
 {{acceptance_criteria}}
 
 **Evidence**
+
 {{evidence}}
 
 **Scripts used**
+
 {{scripts}}
 ```
 
@@ -129,12 +137,12 @@ De dónde sale cada campo:
 |---|---|
 | Title, Actual, Expected | Los escribe el tester. Solo Title es obligatorio al marcar |
 | Summary | Lo escribe el tester. Si queda vacío, el prompt pide redactarlo |
-| Repro steps | Automático, editable |
+| Repro steps | Automático, editable. Los últimos 15 antes del bug, con aviso si hay anteriores |
 | Acceptance criteria | Lo escribe o pega el tester. Si queda vacío, el prompt pide una propuesta marcada como `Proposed, needs review` |
 | Scripts used | Automático o pegado a mano. Si no hubo, la sección se omite |
 | Evidence | Automático: lista de archivos, errores de consola y requests fallidos |
 
-En `ticket.md`, un campo vacío sale como `[To complete]`. También existen `{{console_errors}}` y `{{failed_requests}}` por separado.
+En `ticket.md`, un campo vacío sale como `[To complete]`. Si no hubo errores o requests fallidos sale `None recorded`, porque ahí no hay nada que completar. También existen `{{severity}}`, `{{console_errors}}` y `{{failed_requests}}` por separado.
 
 Salen dos resultados por bug:
 
@@ -1077,24 +1085,31 @@ El recorder se prueba en Chromium y no con un DOM simulado: así no hace falta o
 
 #### T-16: Plantillas de ticket
 
+**Estado:** hecho el 2026-12-23
+
 **Depende de:** T-15
 
 **Qué se construye.** Motor de variables, varias plantillas guardadas y `ticket.md`.
 
 **Archivos esperados**
 
+- `src/core/model/ticket-template.ts`
+- `src/core/model/settings.ts`
 - `src/core/ticket/template.ts`
 - `src/core/ticket/ticket.ts`
+- `src/application/export-session.ts`
 - `src/ui/settings/TemplateEditor.tsx`
-- `tests/unit/ticket/template.test.ts`
+- `src/ui/components/UnknownVariables.tsx`
+- `src/ui/export/ExportPanel.tsx`
+- `tests/unit/ticket/`
 
 **Resultado final.** Un ticket listo para pegar por cada bug, sin IA.
 
 **Criterios de aceptación**
 
-- [ ] Una variable desconocida avisa y no rompe la exportación.
-- [ ] Un valor que contiene `{{title}}` no se vuelve a sustituir.
-- [ ] Un campo vacío sale como `[To complete]`.
+- [x] Una variable desconocida avisa y no rompe la exportación.
+- [x] Un valor que contiene `{{title}}` no se vuelve a sustituir.
+- [x] Un campo vacío sale como `[To complete]`.
 
 #### T-17: Prompt para IA
 
@@ -1320,6 +1335,11 @@ No se empiezan sin aprobación de Sebastián. Se detallan cuando toque.
 - **"Failed to load resource":** se omite en la línea de tiempo si ya aparece ese request fallido. Sigue en los errores de consola, en `console.txt` y en `console.json`.
 - **Errores repetidos:** en la línea de tiempo solo se juntan los seguidos, para no ocultar que un error volvió después de otro paso.
 - **Texto en `report.md`:** lo que viene de la página va siempre como código, y lo que escribe el tester se escapa.
+- **Pasos en el ticket:** los últimos 15 antes del bug, elegido por Sebastián el 2026-12-23 frente a todos desde el inicio o desde el bug anterior. El ticket dice cuántos anteriores hay en `report.md` y avisa si falta parte de la grabación entre ellos.
+- **Plantilla de una exportación:** se elige en la pantalla de exportación, vale para todos los bugs y se propone la última usada. Siempre queda al menos una plantilla.
+- **Variable desconocida:** se deja como está en el ticket y avisan el editor y la pantalla de exportación.
+- **Sección de scripts vacía:** desaparece con su título. Hasta T-18 ocurre siempre.
+- **Texto en `ticket.md`:** lo que viene de la página va como código. Lo que escribe el tester conserva su Markdown, porque el ticket es suyo.
 - **Datos que el HAR no tiene:** la versión de HTTP sale como `unknown` y los tamaños transferidos como `-1`, porque no se registran.
 
 ### 9.2 Pendientes de Sebastián

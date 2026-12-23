@@ -15,6 +15,8 @@ import {
 import { restorableTokens, restoreNetworkEntry } from "@/core/redaction/restore";
 import { bugFolder, localDate, localTime, screenshotFile } from "@/core/report/file-names";
 import { bugConsole, sessionReport } from "@/core/report/report";
+import { timeline } from "@/core/report/timeline";
+import { bugTicket } from "@/core/ticket/ticket";
 import type { SecretVault, SessionStore, SettingsStore } from "./ports";
 
 export type HarContent = "redacted" | "real-tokens";
@@ -22,6 +24,7 @@ export type HarContent = "redacted" | "real-tokens";
 export interface ExportRequest {
   sessionId: string;
   har: HarContent;
+  templateId: string;
 }
 
 export interface SessionArchive {
@@ -117,7 +120,7 @@ export function createSessionExporter({
       return { used: used.size, missing: used.difference(available).size };
     },
 
-    async exportSession({ sessionId, har }) {
+    async exportSession({ sessionId, har, templateId }) {
       const [
         session,
         events,
@@ -125,7 +128,7 @@ export function createSessionExporter({
         bugs,
         screenshots,
         storedTokens,
-        { redactionKeys, bugWindow },
+        { redactionKeys, bugWindow, ticketTemplates },
       ] = await Promise.all([
         store.session(sessionId),
         store.events(sessionId),
@@ -141,6 +144,9 @@ export function createSessionExporter({
       if (bugs.some(({ status }) => status === "draft")) {
         throw new Error("Add a title to every bug, or delete it, before exporting");
       }
+
+      const template = ticketTemplates.find(({ id }) => id === templateId);
+      if (!template) throw new Error("The ticket template no longer exists");
 
       const tokens: RecoverableToken[] = [...storedTokens];
       const knownTokens = new Map(tokens.map(({ id, value }) => [value, id]));
@@ -175,6 +181,28 @@ export function createSessionExporter({
         const file = `bugs/${bugFolder(bug, index)}/console.txt`;
         return text === null ? [] : [{ bugId: bug.id, file, text }];
       });
+      const rows = timeline({
+        session: cleanSession,
+        events: cleanEvents,
+        entries: cleanEntries,
+        bugs: cleanBugs,
+      });
+      const tickets = cleanBugs.map((bug, index): [string, Uint8Array] => {
+        const bugPath = `bugs/${bugFolder(bug, index)}/`;
+        const ownFiles = [...savedScreenshots, ...consoleTexts]
+          .filter(({ file }) => file.startsWith(bugPath))
+          .map(({ file }) => file.slice(bugPath.length));
+        const ticket = bugTicket({
+          template: template.text,
+          session: cleanSession,
+          bug,
+          events: cleanEvents,
+          rows,
+          files: [...ownFiles, "report.md", networkFile],
+          bugWindow,
+        });
+        return [`${bugPath}ticket.md`, strToU8(ticket)];
+      });
       const report = sessionReport({
         session: cleanSession,
         events: cleanEvents,
@@ -208,6 +236,7 @@ export function createSessionExporter({
           "console.json": jsonFile(consoleLog(cleanEvents)),
           [networkFile]: harFile(exportedEntries()),
           ...Object.fromEntries(consoleTexts.map(({ file, text }) => [file, strToU8(text)])),
+          ...Object.fromEntries(tickets),
           ...(await imageFiles(savedScreenshots)),
         },
       });

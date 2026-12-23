@@ -1,6 +1,7 @@
 import { strFromU8, unzipSync } from "fflate";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createSessionExporter, type HarContent } from "@/application/export-session";
+import { DEFAULT_TEMPLATE } from "@/core/model/ticket-template";
 import type { NetworkEntryDraft } from "@/core/model/draft";
 import { memorySettings, setup } from "./setup";
 
@@ -70,7 +71,11 @@ function exporter(extraKeys: string[] = []) {
 }
 
 async function exported(har: HarContent, extraKeys?: string[]) {
-  const { fileName, content } = await exporter(extraKeys).exportSession({ sessionId, har });
+  const { fileName, content } = await exporter(extraKeys).exportSession({
+    sessionId,
+    har,
+    templateId: DEFAULT_TEMPLATE.id,
+  });
   const files = Object.fromEntries(
     Object.entries(unzipSync(content))
       .filter(([path]) => !path.endsWith("/"))
@@ -150,7 +155,14 @@ describe("exporting a stopped session", () => {
 });
 
 it("refuses to export a session that is still recording", async () => {
-  await expect(exporter().exportSession({ sessionId, har: "redacted" })).rejects.toThrow(
-    "Stop the session",
-  );
+  await expect(
+    exporter().exportSession({ sessionId, har: "redacted", templateId: DEFAULT_TEMPLATE.id }),
+  ).rejects.toThrow("Stop the session");
+});
+
+it("refuses a ticket template that was deleted", async () => {
+  await recorder.controller.stop();
+  await expect(
+    exporter().exportSession({ sessionId, har: "redacted", templateId: "deleted" }),
+  ).rejects.toThrow("The ticket template no longer exists");
 });

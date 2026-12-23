@@ -163,6 +163,7 @@ export function App({
           bugs={bugs.length}
           steps={actions.total}
           exporter={exporter}
+          editable={editable}
           download={download}
           onBack={() => {
             show("session");
