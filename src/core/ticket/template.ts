@@ -29,7 +29,7 @@ const LONE_HEADING = /^(?:#{1,6} .*|\*\*[^\n]+\*\*:?)$/;
 const isVariable = (name: string): name is TemplateVariable =>
   TEMPLATE_VARIABLES.some((variable) => variable === name);
 
-const namesIn = (text: string) =>
+export const namesIn = (text: string) =>
   Array.from(text.matchAll(PLACEHOLDER), ([, name = ""]) => name.trim());
 
 export const unknownVariables = (template: string): string[] => [

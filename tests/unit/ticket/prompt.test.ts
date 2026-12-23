@@ -40,7 +40,9 @@ describe("the prompt of a bug", () => {
   it("carries the template to fill in, without the sections that do not apply", () => {
     const text = prompt();
     expect(text).toContain("**Title:** {{title}}");
-    expect(text).not.toContain("**Scripts used**");
+    expect(text).not.toMatch(/scripts/i);
+    const sameLine = prompt({ template: "{{title}} | Scripts: {{scripts}}" });
+    expect(section(sameLine, "scripts")).toBe("None were used. Write None.");
     expect(section(text, "title")).toBe("```text\nPayment fails\n```");
     expect(section(text, "evidence")).toContain("File: screenshot.png");
   });
