@@ -1179,6 +1179,8 @@ Aquí termina el MVP. Se publica la primera versión y se usa en trabajo real an
 
 #### T-21: README y demo
 
+**Estado:** README corto adelantado el 2026-12-22 por decisión de Sebastián, con capturas. Falta el GIF y sumar lo que agreguen T-15 a T-18.
+
 **Depende de:** T-20
 
 **Qué se construye.** Problema, GIF, instalación, permisos explicados y límites.
@@ -1192,9 +1194,9 @@ Aquí termina el MVP. Se publica la primera versión y se usa en trabajo real an
 
 **Criterios de aceptación**
 
-- [ ] Explica la barra de aviso y la advertencia de `debugger`.
-- [ ] Enumera los límites de la censura.
-- [ ] Explica qué contiene el HAR con tokens reales y cuándo deja de estar disponible.
+- [x] Explica la barra de aviso y la advertencia de `debugger`.
+- [x] Enumera los límites de la censura.
+- [x] Explica qué contiene el HAR con tokens reales y cuándo deja de estar disponible.
 
 ### Después del MVP
 
