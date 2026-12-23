@@ -35,6 +35,7 @@ export function memorySettings(saved: Partial<Settings> = {}): SettingsStore {
     ticketTemplates: [DEFAULT_TEMPLATE],
     lastTemplateId: null,
     extraInstructions: "",
+    savedScripts: [],
     ...saved,
   };
   return {
@@ -71,6 +72,7 @@ function fakeConnection() {
     ),
     requestBody: vi.fn<DebuggerPort["requestBody"]>(unavailableBody),
     responseBody: vi.fn<DebuggerPort["responseBody"]>(unavailableBody),
+    runScript: vi.fn<DebuggerPort["runScript"]>(() => Promise.resolve({ result: "1" })),
     onDisconnected: () => undefined,
     onObserved: () => undefined,
   };

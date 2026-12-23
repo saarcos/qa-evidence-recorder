@@ -15,6 +15,7 @@ const report = (content: Partial<ReportContent> = {}) =>
     bugs: [],
     images: [],
     consoleFiles: new Map(),
+    scriptFiles: new Map(),
     networkFile: "network.har",
     bugWindow: DEFAULT_BUG_WINDOW,
     ...content,

@@ -1,6 +1,7 @@
 import type { Bug, Screenshot } from "../model/bug";
 import { HIDDEN_VALUE, type SessionEvent } from "../model/events";
 import type { NetworkEntry } from "../model/network";
+import { MAX_RESULT_LENGTH } from "../model/script";
 import type { Session } from "../model/session";
 import type { RecoverableToken } from "./markers";
 import { createScrubber, type RedactionOptions, type Scrubber } from "./scrubber";
@@ -25,6 +26,9 @@ function redactWith<T>(clean: (value: T, scrubber: Scrubber) => T) {
     return { data, newTokens: scrubber.newTokens() };
   };
 }
+
+const cut = (text: string) =>
+  text.length > MAX_RESULT_LENGTH ? `${text.slice(0, MAX_RESULT_LENGTH)}…` : text;
 
 function cleanEvent(event: SessionEvent, { text, url, labelled }: Scrubber): SessionEvent {
   switch (event.type) {
@@ -54,8 +58,8 @@ function cleanEvent(event: SessionEvent, { text, url, labelled }: Scrubber): Ses
         code: text(event.code),
         url: url(event.url),
         ...(event.name !== undefined && { name: text(event.name) }),
-        ...(event.result !== undefined && { result: text(event.result) }),
-        ...(event.error !== undefined && { error: text(event.error) }),
+        ...(event.result !== undefined && { result: cut(text(event.result)) }),
+        ...(event.error !== undefined && { error: cut(text(event.error)) }),
       };
     case "gap":
       return event;

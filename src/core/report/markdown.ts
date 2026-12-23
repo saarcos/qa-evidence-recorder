@@ -10,10 +10,10 @@ export function codeSpan(text: string): string {
   return `${mark}${padding}${content}${padding}${mark}`;
 }
 
-export function codeBlock(lines: readonly string[]): string {
+export function codeBlock(lines: readonly string[], language = "text"): string {
   const content = lines.join("\n");
   const fence = "`".repeat(Math.max(longestBacktickRun(content) + 1, 3));
-  return `${fence}text\n${content}\n${fence}`;
+  return `${fence}${language}\n${content}\n${fence}`;
 }
 
 const escapedLine = (line: string) =>

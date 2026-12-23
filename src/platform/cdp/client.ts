@@ -10,6 +10,7 @@ import {
 import { readRequestBody, readResponseBody } from "./bodies";
 import { enableCaptureDomains } from "./domains";
 import { identifyPage, pageEnvironment, readBuild } from "./environment";
+import { evaluateScript, SCRIPT_TIMEOUT_MS } from "./evaluate";
 import { createNavigationObserver } from "./main-frame";
 import { observationsFrom } from "./observations";
 import { createOwnTrafficFilter } from "./own-traffic";
@@ -45,6 +46,11 @@ export class CommandTimeoutError extends Error {
 
 const PROTOCOL_VERSION = "1.3";
 const COMMAND_TIMEOUT_MS = 10_000;
+const SCRIPT_GRACE_MS = 500;
+
+const STILL_RUNNING = "Stopped waiting after 10 s. The script may still be running in the page.";
+const CUT_BY_CHROME = "Chrome stopped the script after 10 s.";
+const PAGE_LEFT = "The page changed or closed before the script finished.";
 
 const messageMatches = (error: unknown, pattern: RegExp) =>
   error instanceof Error && pattern.test(error.message);
@@ -56,6 +62,18 @@ const isRestricted = (error: unknown) =>
   messageMatches(error, /^cannot access (a|contents of) |extensions gallery/i);
 
 const isTaken = (error: unknown) => messageMatches(error, /already attached/i);
+
+const isPageLeft = (error: unknown) =>
+  messageMatches(error, /navigated or closed|context was destroyed|detached while handling/i);
+
+function interruptionText(error: unknown, elapsedMs: number): string {
+  if (error instanceof CommandTimeoutError) return STILL_RUNNING;
+  if (isPageLeft(error)) return PAGE_LEFT;
+  if (elapsedMs >= SCRIPT_TIMEOUT_MS && messageMatches(error, /internal error/i)) {
+    return CUT_BY_CHROME;
+  }
+  return error instanceof Error ? error.message : String(error);
+}
 
 async function withTimeout<T>(command: string, limitMs: number, result: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -76,6 +94,7 @@ interface ClientDependencies {
   clock: Clock;
   loadRecorder: () => Promise<string>;
   timeoutMs?: number;
+  scriptTimeoutMs?: number;
 }
 
 export function createCdpClient({
@@ -83,10 +102,13 @@ export function createCdpClient({
   clock,
   loadRecorder,
   timeoutMs = COMMAND_TIMEOUT_MS,
+  scriptTimeoutMs = SCRIPT_TIMEOUT_MS + SCRIPT_GRACE_MS,
 }: ClientDependencies): DebuggerPort {
   const listeners: ((observed: TabObservation) => void)[] = [];
-  const send = ((target, method, params?: Record<string, unknown>) =>
-    withTimeout(method, timeoutMs, api.sendCommand(target, method, params))) as SendCommand;
+  const sendWithin = (limitMs: number) =>
+    ((target, method, params?: Record<string, unknown>) =>
+      withTimeout(method, limitMs, api.sendCommand(target, method, params))) as SendCommand;
+  const send = sendWithin(timeoutMs);
   const isOwnTraffic = createOwnTrafficFilter();
   const navigation = createNavigationObserver(send);
 
@@ -181,6 +203,16 @@ export function createCdpClient({
       const target = targets.find((candidate) => candidate.tabId === tabId);
       if (!target) throw new Error("The tab is no longer open");
       return target.url;
+    },
+
+    async runScript(tabId, code) {
+      const startedAt = clock.now();
+      try {
+        return await evaluateScript(send, sendWithin(scriptTimeoutMs), tabId, code);
+      } catch (error) {
+        if (isNotConnected(error)) throw error;
+        return { error: interruptionText(error, clock.now() - startedAt) };
+      }
     },
 
     captureScreenshot: (tabId) => captureScreenshot(send, tabId),

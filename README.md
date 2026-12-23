@@ -24,7 +24,8 @@ Everything stays in your browser. There is no server and no account.
 1. Open the side panel on the page you want to test and press **Start**.
 2. Test as usual. Clicks, form changes, navigation, console messages and network requests are recorded.
 3. When something breaks, press **Mark bug** or `Alt+Shift+M`. The screenshot is taken at that moment, before any form appears.
-4. Press **Stop**, correct or delete anything you don't want to share, and export.
+4. If you need a console script, run it from **Console scripts**. Its code and result travel with the bugs marked after it.
+5. Press **Stop**, correct or delete anything you don't want to share, and export.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screens-dark.png">
@@ -41,6 +42,9 @@ qa-session-2026-12-22-2229/
 ├── network.har         HAR 1.2, opens in Chrome DevTools
 ├── bugs/
 │   └── 01-payment-fails-with-saved-card/
+│       ├── ticket.md       written with your template
+│       ├── prompt.md       the same evidence, ready for an AI assistant
+│       ├── scripts/        console scripts run before the bug, with their results
 │       ├── console.txt     messages around the bug
 │       └── screenshot.png
 └── screenshots/        screenshots not tied to a bug
@@ -113,7 +117,7 @@ Check the files before sharing them. Redaction does not detect:
 
 - Personal data, such as names and emails.
 - Secrets sent under a name it doesn't know. You can add names in the settings.
-- Unlabeled tokens printed to the console, unless they are JWTs or follow `Bearer`.
+- Unlabeled tokens printed to the console or returned by a script, unless they are JWTs or follow `Bearer`.
 - Anything visible in a screenshot.
 - The content of uploaded files, beyond a basic text check.
 
@@ -123,6 +127,4 @@ WebSocket messages, server-sent events and iframes from other domains are not re
 
 ## Next steps
 
-- Ticket templates, and a ready-to-paste prompt for an AI assistant.
-- Running and saving console scripts from the panel.
 - Drawing on screenshots, and video.

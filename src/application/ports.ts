@@ -1,10 +1,17 @@
 import type { Bug, Screenshot } from "@/core/model/bug";
 import type { EventDraft } from "@/core/model/draft";
-import type { GapReason, NavigationEvent, SessionEvent, StepEvent } from "@/core/model/events";
+import type {
+  GapReason,
+  NavigationEvent,
+  ScriptEvent,
+  SessionEvent,
+  StepEvent,
+} from "@/core/model/events";
 import type { CapturedBody, NetworkEntry } from "@/core/model/network";
 import type { NetworkSignal } from "@/core/model/network-signal";
 import type { Environment } from "@/core/model/environment";
 import type { Session, UncapturedChannel } from "@/core/model/session";
+import type { ScriptOutcome } from "@/core/model/script";
 import type { BuildSource, Settings } from "@/core/model/settings";
 import type { RecoverableToken } from "@/core/redaction/markers";
 import type { Redacted } from "@/core/redaction/redact";
@@ -56,6 +63,7 @@ export interface SessionStore {
   ) => Promise<Extract<SessionEvent, { type: Type }> | null>;
   lastSeq: (sessionId: string) => Promise<number>;
   counters: (sessionId: string) => Promise<SessionCounters>;
+  scripts: (sessionId: string) => Promise<ScriptEvent[]>;
   recentActions: (sessionId: string, limit: number) => Promise<RecentActions>;
 }
 
@@ -116,6 +124,7 @@ export interface DebuggerPort {
   pageEnvironment: (tabId: number) => Promise<PageEnvironment>;
   readBuild: (tabId: number, source: BuildSource) => Promise<string | null>;
   pageUrl: (tabId: number) => Promise<string>;
+  runScript: (tabId: number, code: string) => Promise<ScriptOutcome>;
   captureScreenshot: (tabId: number) => Promise<Blob>;
   requestBody: (tabId: number, request: BodyRequest) => Promise<CapturedBody>;
   responseBody: (tabId: number, request: BodyRequest) => Promise<CapturedBody>;

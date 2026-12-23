@@ -3,6 +3,7 @@ import { MAX_DETAIL_LENGTH, MAX_TITLE_LENGTH, SEVERITIES, type BugDetails } from
 import { ConfirmDelete } from "../components/ConfirmDelete";
 import type { BugActions, NumberedBug } from "./bug-actions";
 import { captureNote, markedTime, pagePath, SEVERITY_LABELS } from "./bug-text";
+import { BugScripts } from "./BugScripts";
 import { ScreenshotPreview } from "./ScreenshotPreview";
 
 interface BugFormProps extends NumberedBug {
@@ -140,6 +141,7 @@ export function BugForm({ bug, number, actions, leaveLabel, onSaved, onLeave }: 
           />
         </label>
       ))}
+      <BugScripts bug={bug} actions={actions} />
       <div className="actions">
         <button type="button" className="secondary" onClick={onLeave}>
           {leaveLabel}

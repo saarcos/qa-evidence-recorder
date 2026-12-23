@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { HIDDEN_VALUE, type SessionEvent } from "../../../src/core/model/events";
+import { MAX_RESULT_LENGTH } from "../../../src/core/model/script";
 import { redactBug, redactEvent, type Redacted } from "../../../src/core/redaction/redact";
 
 const base = { id: "event", sessionId: "session", seq: 1, at: 0 };
@@ -20,7 +21,10 @@ describe("console text", () => {
     ["Invalid token: expired", "Invalid token: expired"],
     ["Session: started", "Session: started"],
     ["Basic information about bearer documents", "Basic information about bearer documents"],
-    ["TypeError: Cannot read properties of undefined (reading 'id')", "TypeError: Cannot read properties of undefined (reading 'id')"],
+    [
+      "TypeError: Cannot read properties of undefined (reading 'id')",
+      "TypeError: Cannot read properties of undefined (reading 'id')",
+    ],
     ["password: undefined", "password: undefined"],
   ])("%s", (text, expected) => {
     expect(consoleText(text)).toBe(expected);
@@ -29,7 +33,14 @@ describe("console text", () => {
 
 describe("other evidence", () => {
   it("hides a step value when its label is sensitive", () => {
-    const step = { ...base, type: "step", action: "fill", element: "field", selector: "#p", url: "/" } as const;
+    const step = {
+      ...base,
+      type: "step",
+      action: "fill",
+      element: "field",
+      selector: "#p",
+      url: "/",
+    } as const;
     expect(clean({ ...step, label: "Contraseña", value: "x" })).toMatchObject({
       value: "[REDACTED]",
     });
@@ -53,6 +64,21 @@ describe("other evidence", () => {
       code: 'localStorage.setItem("token", "[REDACTED:t1]"); const password = "[REDACTED]";',
       result: '{"password":"[REDACTED]"}',
     });
+  });
+
+  it("cuts a long result only after redacting it", () => {
+    const script = clean({
+      ...base,
+      type: "script",
+      origin: "panel",
+      url: "/",
+      code: "read()",
+      result: `${"x ".repeat(MAX_RESULT_LENGTH / 2 - 4)}token=abc123def456ghi789`,
+    });
+    const result = script.type === "script" ? (script.result ?? "") : "";
+    expect(result).toHaveLength(MAX_RESULT_LENGTH + 1);
+    expect(result).not.toContain("abc123");
+    expect(clean(script)).toEqual(script);
   });
 
   it("redacts what the tester writes in a bug", () => {

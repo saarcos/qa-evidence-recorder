@@ -1,5 +1,6 @@
 import type { Browser } from "wxt/browser";
 import type { BugDetails } from "@/core/model/bug";
+import type { ManualScript, ScriptSource } from "@/core/model/script";
 import type { CommandResult } from "@/core/model/session-command";
 import type { StepCorrection } from "@/core/model/step-correction";
 import { parseMessage, type Message, type PanelRequest } from "./contract";
@@ -24,6 +25,15 @@ export interface RequestHandlers {
     correction: StepCorrection,
   ) => Promise<CommandResult>;
   deleteStep: (sessionId: string, stepId: string) => Promise<CommandResult>;
+  runScript: (source: ScriptSource) => Promise<CommandResult>;
+  addScript: (sessionId: string, script: ManualScript) => Promise<CommandResult>;
+  linkScript: (
+    sessionId: string,
+    bugId: string,
+    scriptId: string,
+    linked: boolean,
+  ) => Promise<CommandResult>;
+  deleteScript: (sessionId: string, scriptId: string) => Promise<CommandResult>;
   deleteScreenshot: (sessionId: string, screenshotId: string) => Promise<CommandResult>;
   deleteSession: (sessionId: string) => Promise<CommandResult>;
 }
@@ -56,6 +66,19 @@ async function handle(request: PanelRequest, handlers: RequestHandlers): Promise
       return handlers.correctStep(request.sessionId, request.stepId, request.correction);
     case "delete-step":
       return handlers.deleteStep(request.sessionId, request.stepId);
+    case "run-script":
+      return handlers.runScript(request.source);
+    case "add-script":
+      return handlers.addScript(request.sessionId, request.script);
+    case "link-script":
+      return handlers.linkScript(
+        request.sessionId,
+        request.bugId,
+        request.scriptId,
+        request.linked,
+      );
+    case "delete-script":
+      return handlers.deleteScript(request.sessionId, request.scriptId);
     case "delete-screenshot":
       return handlers.deleteScreenshot(request.sessionId, request.screenshotId);
     case "delete-session":

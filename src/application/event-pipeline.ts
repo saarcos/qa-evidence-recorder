@@ -89,7 +89,7 @@ export function createEventPipeline({
     const session = writes.findLast((write) => write.session)?.session;
     const numbered = drafts.map((draft, index) => ({
       ...draft,
-      id: createId(),
+      id: draft.id ?? createId(),
       sessionId,
       seq: current.seq + index + 1,
     }));

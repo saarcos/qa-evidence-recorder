@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { MAX_SCRIPT_LENGTH } from "@/core/model/script";
 import { MAX_STEP_TEXT_LENGTH } from "@/core/model/step-correction";
 import { parseMessage } from "@/platform/messaging/contract";
 
@@ -26,6 +27,11 @@ it.each([
     correction: { label: "Coupon", value: "SAVE10" },
   },
   { type: "delete-step", sessionId: "a", stepId: "b" },
+  { type: "run-script", source: { code: "1 + 1" } },
+  { type: "run-script", source: { code: "1 + 1", name: "sum" } },
+  { type: "add-script", sessionId: "a", script: { code: "1 + 1", at: 5, result: "2" } },
+  { type: "link-script", sessionId: "a", bugId: "b", scriptId: "c", linked: false },
+  { type: "delete-script", sessionId: "a", scriptId: "b" },
   { type: "delete-screenshot", sessionId: "a", screenshotId: "b" },
   { type: "delete-session", sessionId: "a" },
 ])("accepts $type", (message) => {
@@ -65,6 +71,13 @@ it.each([
   ].map((correction) => ({ type: "correct-step", sessionId: "a", stepId: "b", correction })),
   { type: "delete-bug", sessionId: "a" },
   { type: "delete-step", sessionId: "a", stepId: 1 },
+  { type: "run-script", source: { code: " " } },
+  { type: "run-script", source: { code: "x".repeat(MAX_SCRIPT_LENGTH + 1) } },
+  { type: "run-script", source: { code: "1", name: "" } },
+  { type: "add-script", sessionId: "a", script: { code: "1" } },
+  { type: "add-script", sessionId: "a", script: { code: "1", at: NaN } },
+  { type: "link-script", sessionId: "a", bugId: "b", scriptId: "c", linked: "no" },
+  { type: "delete-script", sessionId: "a" },
   { type: "delete-screenshot", screenshotId: "b" },
   { type: "delete-session" },
 ])("rejects %j", (message) => {

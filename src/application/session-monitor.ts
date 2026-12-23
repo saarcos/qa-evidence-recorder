@@ -1,4 +1,5 @@
 import type { Bug, Screenshot } from "@/core/model/bug";
+import type { ScriptEvent } from "@/core/model/events";
 import type { Session, SessionStatus } from "@/core/model/session";
 import type { CommandError, CommandResult } from "@/core/model/session-command";
 import { addMarks, NO_MARKS, type TapeMarks } from "@/core/report/session-tape";
@@ -13,6 +14,7 @@ export type MonitorState =
       sessions: Session[];
       counters: SessionCounters;
       actions: RecentActions;
+      scripts: ScriptEvent[];
       bugs: Bug[];
       screenshots: Screenshot[];
       marks: TapeMarks;
@@ -30,7 +32,7 @@ export interface SessionMonitor {
 interface MonitorDependencies {
   store: Pick<
     SessionStore,
-    "sessions" | "counters" | "recentActions" | "bugs" | "screenshots" | "events"
+    "sessions" | "counters" | "recentActions" | "bugs" | "screenshots" | "events" | "scripts"
   >;
   sync: () => Promise<CommandResult>;
   onSessionChanged: (listener: () => void) => void;
@@ -82,14 +84,25 @@ export function createSessionMonitor({
       if (active) selectedId = active.id;
       const session = sessions.find(({ id }) => id === selectedId) ?? sessions[0];
       if (!session) return { type: "empty" };
-      const [counters, actions, bugs, screenshots, marks] = await Promise.all([
+      const [counters, actions, scripts, bugs, screenshots, marks] = await Promise.all([
         store.counters(session.id),
         store.recentActions(session.id, active ? RECENT_ACTIONS : Infinity),
+        store.scripts(session.id),
         store.bugs(session.id),
         active ? [] : store.screenshots(session.id),
         readMarks(session),
       ]);
-      return { type: "session", session, sessions, counters, actions, bugs, screenshots, marks };
+      return {
+        type: "session",
+        session,
+        sessions,
+        counters,
+        actions,
+        scripts,
+        bugs,
+        screenshots,
+        marks,
+      };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       return { type: "failed", error: { type: "unexpected", message } };
