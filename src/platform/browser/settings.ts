@@ -15,6 +15,7 @@ export function createSettingsStore(area: SettingsArea): SettingsStore {
           "redactionKeys",
           "ticketTemplates",
           "lastTemplateId",
+          "extraInstructions",
         ]),
       ),
     save: (changes) => area.set({ ...changes }),

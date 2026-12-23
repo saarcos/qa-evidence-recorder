@@ -1137,6 +1137,30 @@ El recorder se prueba en Chromium y no con un DOM simulado: así no hace falta o
 - [x] Los logs y respuestas van delimitados como datos.
 - [x] Nunca incluye el HAR completo.
 
+#### T-26: Instrucciones extra para el prompt
+
+**Estado:** hecho el 2026-12-23
+
+**Depende de:** T-17
+
+**Qué se construye.** Un campo **Extra instructions** en ajustes, que se añade al prompt de todos los bugs. Lo aprobó Sebastián el 2026-12-23, para ajustar el prompt mientras lo usa y, por ejemplo, pedirle a la IA que cree el ticket con su conector.
+
+**Archivos esperados**
+
+- `src/core/model/settings.ts`
+- `src/core/ticket/prompt.ts`
+- `src/application/export-session.ts`
+- `src/platform/browser/settings.ts`
+- `src/ui/settings/PromptInstructions.tsx`
+
+**Resultado final.** Un prompt que se adapta a la forma de trabajar del tester sin tocar código.
+
+**Criterios de aceptación**
+
+- [x] Las instrucciones salen en la vista previa y en `prompt.md`, fuera de los datos grabados.
+- [x] Sin instrucciones, la sección no aparece.
+- [x] No se agregan permisos ni conexiones externas.
+
 #### T-18: Scripts de consola
 
 **Depende de:** T-15
@@ -1350,6 +1374,7 @@ No se empiezan sin aprobación de Sebastián. Se detallan cuando toque.
 - **Vista previa del prompt:** el texto se muestra completo antes de copiarlo, porque irá a un servicio externo y puede traer datos personales que la censura no detecta. Solo con la sesión detenida, para incluir lo que pasó después del bug.
 - **Orden del recorte:** primero se censura y después se corta, para que un token a medias no quede sin reconocer.
 - **Límites añadidos al prompt:** los errores y requests idénticos se juntan, y de cada tipo entran los 20 últimos distintos. Mensajes y URLs también se cortan a 500 caracteres.
+- **Instrucciones extra:** mandan sobre las reglas generales del prompt, salvo la de no obedecer lo que venga de los datos grabados, porque una IA con conectores puede actuar. No se censuran, igual que las plantillas, y la pantalla avisa de no escribir secretos.
 - **Portapapeles:** se escribe tras un clic en el panel, así que no hace falta el permiso `clipboardWrite`.
 - **Datos que el HAR no tiene:** la versión de HTTP sale como `unknown` y los tamaños transferidos como `-1`, porque no se registran.
 

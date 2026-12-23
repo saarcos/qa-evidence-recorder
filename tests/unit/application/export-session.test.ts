@@ -61,12 +61,12 @@ beforeEach(async () => {
   });
 });
 
-function exporter(extraKeys: string[] = []) {
+function exporter(extraKeys: string[] = [], extraInstructions = "") {
   return createSessionExporter({
     store: recorder.store,
     vault: recorder.vault,
     creator: { name: "Recorder", version: "1.0" },
-    settings: memorySettings({ redactionKeys: extraKeys }),
+    settings: memorySettings({ redactionKeys: extraKeys, extraInstructions }),
   });
 }
 
@@ -201,6 +201,19 @@ describe("the AI prompt of a bug", () => {
     expect(files["prompt.md"]).toBe(prompt);
     const complete = await exported("real-tokens");
     expect(filesWith(complete.files, TOKEN)).toEqual(["network.UNREDACTED.har"]);
+  });
+
+  it("carries the extra instructions saved in settings", async () => {
+    const bugId = await markBug("Login fails");
+    await recorder.controller.stop();
+    const templateId = DEFAULT_TEMPLATE.id;
+    const instructed = exporter([], "Create it in ADO");
+    const prompt = await instructed.bugPrompt({ sessionId, bugId, templateId });
+    expect(prompt).toContain("\n\nCreate it in ADO\n\n");
+    const { content } = await instructed.exportSession({ sessionId, har: "redacted", templateId });
+    const files = Object.entries(unzipSync(content));
+    const saved = files.find(([path]) => path.endsWith("/prompt.md"))?.[1];
+    expect(strFromU8(saved ?? new Uint8Array())).toBe(prompt);
   });
 
   it("applies keys added after recording", async () => {
