@@ -5,6 +5,7 @@ import type { SessionMonitor } from "@/application/session-monitor";
 import type { Session } from "@/core/model/session";
 import type { CommandResult, SessionCommand } from "@/core/model/session-command";
 import type { Screenshot } from "@/core/model/bug";
+import { PromptPreview } from "./bugs/PromptPreview";
 import { useBugDrafts } from "./bugs/use-bug-drafts";
 import { ExportPanel } from "./export/ExportPanel";
 import { errorMessage } from "./session/messages";
@@ -15,7 +16,7 @@ import { SettingsPanel } from "./settings/SettingsPanel";
 import { useSettings } from "./settings/use-settings";
 import "./app.css";
 
-type Screen = "session" | "home" | "export" | "settings";
+type Screen = "session" | "home" | "export" | "prompt" | "settings";
 
 export interface AppProps {
   monitor: SessionMonitor;
@@ -26,6 +27,7 @@ export interface AppProps {
   markBugShortcut: () => Promise<string | null>;
   screenshot: (screenshotId: string) => Promise<Screenshot | null>;
   download: (fileName: string, content: Uint8Array<ArrayBuffer>) => void;
+  copyText: (text: string) => Promise<void>;
 }
 
 export function App({
@@ -37,12 +39,14 @@ export function App({
   markBugShortcut,
   screenshot,
   download,
+  copyText,
 }: AppProps) {
   const state = useSyncExternalStore(monitor.subscribe, monitor.current);
   const editable = useSettings(settings);
   const [shortcut, setShortcut] = useState<string | null>();
   const [chosenScreen, setChosenScreen] = useState<Screen>("session");
   const [previousScreen, setPreviousScreen] = useState<Screen>("session");
+  const [promptBugId, setPromptBugId] = useState<string | null>(null);
   const drafts = useBugDrafts();
   const container = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState(false);
@@ -171,6 +175,23 @@ export function App({
         />
       );
     }
+    const promptIndex = bugs.findIndex(({ id }) => id === promptBugId);
+    const promptBug = bugs[promptIndex];
+    if (chosenScreen === "prompt" && isStopped && promptBug) {
+      return (
+        <PromptPreview
+          key={promptBug.id}
+          bug={promptBug}
+          number={promptIndex + 1}
+          exporter={exporter}
+          editable={editable}
+          copyText={copyText}
+          onBack={() => {
+            show("session");
+          }}
+        />
+      );
+    }
     return (
       <SessionScreen
         key={session.id}
@@ -195,6 +216,10 @@ export function App({
         onSettings={openSettings}
         onExport={() => {
           show("export");
+        }}
+        onPrompt={(bugId) => {
+          setPromptBugId(bugId);
+          show("prompt");
         }}
       />
     );

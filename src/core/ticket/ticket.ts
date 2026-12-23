@@ -16,8 +16,8 @@ import { fillTemplate } from "./template";
 
 export const MAX_TICKET_STEPS = 15;
 
-const NOT_DETECTED = "Not detected";
-const NONE_RECORDED = "None recorded";
+export const NOT_DETECTED = "Not detected";
+export const NONE_RECORDED = "None recorded";
 
 export interface TicketContent {
   template: string;
@@ -29,7 +29,12 @@ export interface TicketContent {
   bugWindow: BugWindow;
 }
 
-function reproSteps(events: readonly SessionEvent[], markedAt: number): string | null {
+export interface ReproSteps {
+  texts: string[];
+  notes: { before: string | null; after: string | null };
+}
+
+export function stepsBefore(events: readonly SessionEvent[], markedAt: number): ReproSteps | null {
   const before = events
     .filter(({ at }) => at <= markedAt)
     .toSorted((a, b) => a.at - b.at || a.seq - b.seq);
@@ -40,14 +45,28 @@ function reproSteps(events: readonly SessionEvent[], markedAt: number): string |
 
   const earlier = actions.length - shown.length;
   const hasGap = before.some((event) => event.type === "gap" && event.at >= first.at);
-  const steps = actionTexts(shown).map((text, index) => `${String(index + 1)}. ${codeSpan(text)}`);
-  return [
-    ...(earlier > 0
-      ? [`${String(earlier)} earlier step${earlier === 1 ? " is" : "s are"} in report.md.`]
-      : []),
-    steps.join("\n"),
-    ...(hasGap ? ["Part of the recording is missing here. See report.md."] : []),
-  ].join("\n\n");
+  return {
+    texts: actionTexts(shown),
+    notes: {
+      before:
+        earlier > 0
+          ? `${String(earlier)} earlier step${earlier === 1 ? " is" : "s are"} in report.md.`
+          : null,
+      after: hasGap ? "Part of the recording is missing here. See report.md." : null,
+    },
+  };
+}
+
+export const numbered = (texts: readonly string[]) =>
+  texts.map((text, index) => `${String(index + 1)}. ${text}`).join("\n");
+
+function reproSteps(events: readonly SessionEvent[], markedAt: number): string | null {
+  const steps = stepsBefore(events, markedAt);
+  if (!steps) return null;
+  const { texts, notes } = steps;
+  return [notes.before, numbered(texts.map(codeSpan)), notes.after]
+    .filter((part) => part !== null)
+    .join("\n\n");
 }
 
 export function bugTicket({

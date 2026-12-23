@@ -592,7 +592,13 @@ textarea {
   resize: vertical;
 }
 
-textarea.template-text {
+textarea.prompt-text {
+  flex: 1;
+  min-height: 260px;
+  resize: none;
+}
+
+:is(textarea.template-text, textarea.prompt-text) {
   font: 12px/1.5 var(--mono);
 }
 

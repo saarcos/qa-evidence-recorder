@@ -104,6 +104,36 @@ test("marks a bug, describes it and exports its screenshot", async ({
   await expect(panel.getByRole("option", { name: "Short", selected: true })).toBeAttached();
 });
 
+test("shows the AI prompt of a bug and copies it", async ({ context, panel, recorder, shop }) => {
+  const { page, sessionId } = await startRecording(panel, recorder, `${shop.shopUrl}/checkout`);
+  await page.getByRole("button", { name: "Pay now" }).click();
+  await expect
+    .poll(async () => (await recorder.events(sessionId)).map((event) => JSON.stringify(event)))
+    .toContainEqual(expect.stringContaining("TypeError"));
+  await panel.bringToFront();
+  await button(panel, "Mark bug").click();
+  await panel.getByLabel("Title").fill("Payment fails");
+  await button(panel, "Save bug").click();
+  await expect(panel.getByRole("list", { name: "Bugs" })).toContainText("Payment fails");
+  await expect(button(panel, "AI prompt for bug 1")).toHaveCount(0);
+  await button(panel, "Stop").click();
+  await button(panel, "AI prompt for bug 1").click();
+
+  const prompt = panel.getByRole("textbox", { name: "Prompt" });
+  await expect(prompt).toHaveValue(/## failed_requests\n\n```text\nPOST .*\/api\/orders -> 500/);
+  await expect(prompt).toHaveValue(/TypeError/);
+  await expect(panel.getByText(/^About [\d,]+ tokens\./)).toBeVisible();
+  await button(panel, "Copy prompt").click();
+  await expect(panel.getByRole("status")).toHaveText("Copied.");
+  await context.grantPermissions(["clipboard-read"]);
+  expect(await panel.evaluate(() => navigator.clipboard.readText())).toBe(
+    await prompt.inputValue(),
+  );
+
+  await button(panel, "Back").click();
+  await expect(panel.getByRole("list", { name: "Evidence" })).toContainText("Payment fails");
+});
+
 test("saves a page message and takes the screenshot when it closes", async ({
   panel,
   recorder,

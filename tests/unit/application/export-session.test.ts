@@ -154,6 +154,73 @@ describe("exporting a stopped session", () => {
   });
 });
 
+describe("the AI prompt of a bug", () => {
+  const promptOf = (bugId: string, extraKeys: string[] = []) =>
+    exporter(extraKeys).bugPrompt({ sessionId, bugId, templateId: DEFAULT_TEMPLATE.id });
+
+  async function markBug(title?: string): Promise<string> {
+    await recorder.controller.markBug();
+    const bug = (await recorder.store.bugs(sessionId)).at(-1);
+    if (!bug) throw new Error("The bug was not saved");
+    if (title !== undefined) {
+      await recorder.controller.saveBug(sessionId, bug.id, { title, severity: "high" });
+    }
+    return bug.id;
+  }
+
+  beforeEach(async () => {
+    const failed = login(sessionId);
+    const text = `{"access_token":"${TOKEN}","dni":"${DOCUMENT}"}`;
+    await recorder.pipeline.write(sessionId, {
+      networkEntries: [
+        {
+          ...failed,
+          id: "failed-login",
+          requestId: "2",
+          response: {
+            status: 500,
+            statusText: "",
+            headers: [],
+            body: { kind: "text", mimeType: "application/json", text, truncated: false },
+          },
+        },
+      ],
+      drafts: [],
+    });
+  });
+
+  it("is the same in the panel and in the zip, without secrets", async () => {
+    const bugId = await markBug("Login fails");
+    await recorder.controller.stop();
+    const prompt = await promptOf(bugId);
+    expect(prompt).toContain("POST https://a.test/login");
+    expect(prompt).toContain("login token=[REDACTED:");
+    for (const secret of [PASSWORD, TOKEN, COOKIE]) expect(prompt).not.toContain(secret);
+
+    const { files } = await exported("redacted");
+    expect(files["prompt.md"]).toBe(prompt);
+    const complete = await exported("real-tokens");
+    expect(filesWith(complete.files, TOKEN)).toEqual(["network.UNREDACTED.har"]);
+  });
+
+  it("applies keys added after recording", async () => {
+    const bugId = await markBug("Login fails");
+    await recorder.controller.stop();
+    expect(await promptOf(bugId)).toContain(DOCUMENT);
+    expect(await promptOf(bugId, ["dni"])).not.toContain(DOCUMENT);
+  });
+
+  it("needs a stopped session and a bug with a title", async () => {
+    const ready = await markBug("Login fails");
+    const draft = await markBug();
+    await expect(promptOf(ready)).rejects.toThrow("Stop the session");
+    await recorder.controller.stop();
+    await expect(promptOf(ready)).resolves.toContain("Login fails");
+    await expect(promptOf(draft)).rejects.toThrow("Add a title");
+    await expect(promptOf("missing")).rejects.toThrow("The bug no longer exists");
+  });
+});
+
 it("refuses to export a session that is still recording", async () => {
   await expect(
     exporter().exportSession({ sessionId, har: "redacted", templateId: DEFAULT_TEMPLATE.id }),
