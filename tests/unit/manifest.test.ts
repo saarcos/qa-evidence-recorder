@@ -53,6 +53,15 @@ describe("production manifest", () => {
     });
   });
 
+  it("has an icon for each size Chrome uses", () => {
+    expect(manifest["icons"]).toEqual({
+      16: "icon/16.png",
+      32: "icon/32.png",
+      48: "icon/48.png",
+      128: "icon/128.png",
+    });
+  });
+
   it("opens the side panel page", () => {
     expect(manifest["manifest_version"]).toBe(3);
     expect(manifest["side_panel"]).toEqual({ default_path: "sidepanel.html" });

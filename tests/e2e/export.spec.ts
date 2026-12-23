@@ -13,7 +13,7 @@ const PASSWORD = "e2e-password-55120";
 const TOKENS = ["demo-access-token-7f3a91", "demo-session-cookie-c25e08"];
 
 const button = (panel: Page, name: string) => panel.getByRole("button", { name, exact: true });
-const tokenChoice = (panel: Page) => panel.getByLabel("Include real tokens in the HAR");
+const tokenChoice = (panel: Page) => panel.getByRole("radio", { name: "Real tokens" });
 
 const tokensInMemory = async () => JSON.stringify(await chrome.storage.session.get(null));
 
@@ -27,6 +27,7 @@ async function recordLogin(panel: Page, page: Page) {
   await panel.bringToFront();
   await button(panel, "Stop").click();
   await expect(panel.getByRole("status")).toHaveText("Session saved");
+  await button(panel, "Export").click();
 }
 
 async function openPages(context: BrowserContext, extensionId: string, url: string) {
@@ -59,13 +60,13 @@ test("exports a redacted zip, then one with real tokens after confirming", async
   const { page } = await recorder.openTab(`${shop.shopUrl}/login`);
   await recordLogin(panel, page);
 
-  const redacted = await downloadFrom(panel, "Export");
+  const redacted = await downloadFrom(panel, "Export .zip");
   expect(redacted.fileName).toMatch(/^qa-session-[\d-]+\.zip$/);
   expect(redacted.filesWith("/api/login")).toContain("network.har");
   for (const secret of [PASSWORD, ...TOKENS]) expect(redacted.filesWith(secret)).toEqual([]);
 
   await tokenChoice(panel).check();
-  await button(panel, "Export").click();
+  await button(panel, "Export .zip").click();
   await expect(panel.getByRole("group", { name: "Confirm real tokens" })).toBeVisible();
   const complete = await downloadFrom(panel, "Export with tokens");
   expect(complete.files.has("network.har")).toBe(false);
@@ -81,6 +82,7 @@ test("warns about what redaction does not detect", async ({ panel, recorder, sho
   await expect(panel.getByRole("status")).toHaveText("Recording");
   await expect(button(panel, "Export")).toBeHidden();
   await recorder.stop();
+  await button(panel, "Export").click();
   await panel.getByText("Check the files before sharing them").click();
   await expect(panel.getByText("Personal data, such as names and emails.")).toBeVisible();
 });
@@ -101,9 +103,10 @@ test("disables real tokens after closing and opening Chrome", async ({ shop }) =
 
   const second = await open();
   await expect(second.panel.getByRole("status")).toHaveText("Session saved");
+  await button(second.panel, "Export").click();
   await expect(second.panel.getByText("Not available: real tokens are kept only")).toBeVisible();
   await expect(tokenChoice(second.panel)).toBeDisabled();
-  const { filesWith } = await downloadFrom(second.panel, "Export");
+  const { filesWith } = await downloadFrom(second.panel, "Export .zip");
   expect(filesWith("/api/login")).toContain("network.har");
   await second.context.close();
   await rm(profile, { recursive: true });

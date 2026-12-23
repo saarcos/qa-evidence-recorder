@@ -31,6 +31,7 @@ describe("reading evidence", () => {
     await store.save({ events: [consoleEvent("b", 3), consoleEvent("a", 5)] });
     expect(seqs(await store.events("a"))).toEqual([1, 2, 5, 10]);
     expect(seqs(await store.events("b"))).toEqual([3]);
+    expect(seqs(await store.events("a", 2))).toEqual([5, 10]);
   });
 
   it("lists the most recent session first", async () => {

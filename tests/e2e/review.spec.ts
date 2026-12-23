@@ -11,7 +11,7 @@ const button = (panel: Page, name: string | RegExp) =>
 
 async function startRecording(panel: Page, recorder: Recorder, url: string) {
   const { page } = await recorder.openTab(url);
-  await button(panel, "Start").click();
+  await panel.getByRole("button", { name: /^(Start|New session)$/ }).click();
   await expect(panel.getByRole("status")).toHaveText("Recording");
   return page;
 }
@@ -23,8 +23,9 @@ async function confirmDeleting(panel: Page, subject: string) {
 }
 
 async function exportedText(panel: Page) {
-  const downloading = panel.waitForEvent("download");
   await button(panel, "Export").click();
+  const downloading = panel.waitForEvent("download");
+  await button(panel, "Export .zip").click();
   const files = unzipSync(await readFile(await (await downloading).path()));
   return Object.entries(files)
     .filter(([path]) => !path.endsWith("network.har"))
@@ -39,31 +40,40 @@ test("corrects and deletes evidence before exporting it", async ({ panel, record
   await panel.bringToFront();
   await button(panel, "Mark bug").click();
   await panel.getByLabel("Title").fill("Payment fails");
-  await panel.getByText("More details (optional)").click();
   await panel.getByLabel("Actual result").fill("Nothing happens");
   await button(panel, "Save bug").click();
   await button(panel, "Mark bug").click();
   await expect(panel.getByRole("form", { name: "Bug 2" })).toBeVisible();
+  await button(panel, "Finish later").click();
+  await expect(panel.getByRole("list", { name: "Bugs" })).toContainText("Needs a title");
   await button(panel, "Screenshot").click();
   await expect(panel.getByText("3 screenshots saved")).toBeVisible();
   await panel.bringToFront();
   await button(panel, "Stop").click();
 
+  const evidence = panel.getByRole("list", { name: "Evidence" });
+  await expect(evidence.getByRole("listitem")).toContainText([
+    "Navigate to",
+    "Fill",
+    "Pay now",
+    "Payment fails",
+    "Needs a title",
+    "Screenshot",
+  ]);
   await expect(panel.getByText("1 bug has no title.")).toBeVisible();
   await expect(button(panel, "Export")).toBeDisabled();
   await confirmDeleting(panel, "bug 2");
   await expect(button(panel, "Export")).toBeEnabled();
 
   await button(panel, "Edit bug 1").click();
-  await panel.getByText("More details (optional)").click();
   await expect(panel.getByLabel("Actual result")).toHaveValue("Nothing happens");
   await panel.getByLabel("Title").fill("Card payment fails");
   await panel.getByLabel("Actual result").fill("");
   await button(panel, "Save bug").click();
-  await expect(panel.getByRole("list", { name: "Saved bugs" })).toContainText("Card payment fails");
+  await expect(evidence).toContainText("Card payment fails");
 
-  await panel.getByText("Steps (3)").click();
-  const steps = panel.getByRole("list", { name: "Steps" }).getByRole("listitem");
+  await button(panel, "Steps 3").click();
+  const steps = evidence.getByRole("listitem");
   await button(panel, "Edit step 2").click();
   const second = panel.getByRole("form", { name: "Step 2" });
   await second.getByLabel("Name").fill("Discount code");
@@ -72,12 +82,13 @@ test("corrects and deletes evidence before exporting it", async ({ panel, record
   await expect(steps.nth(1)).toContainText('Fill "Discount code" with "SAVE10"');
   await button(panel, "Edit step 3").click();
   await expect(panel.getByRole("form", { name: "Step 3" }).getByLabel("Value")).toHaveCount(0);
-  await button(panel, "Delete step").click();
+  await button(panel, "Cancel").click();
+  await confirmDeleting(panel, "step 3");
   await expect(steps).toHaveCount(2);
 
-  await panel.getByText("Screenshots (2)").click();
+  await button(panel, "Shots 2").click();
   await confirmDeleting(panel, "screenshot 2");
-  await expect(panel.getByText("Screenshots (1)")).toBeVisible();
+  await expect(button(panel, "Shots 1")).toBeVisible();
 
   const text = await exportedText(panel);
   expect(text).toContain("bugs/01-card-payment-fails/screenshot.png");
@@ -87,33 +98,42 @@ test("corrects and deletes evidence before exporting it", async ({ panel, record
   }
 });
 
-test("opens and deletes an earlier session", async ({ panel, recorder, shop }) => {
-  await startRecording(panel, recorder, `${shop.shopUrl}/login`);
-  await expect(panel.getByText("Saved sessions")).toHaveCount(0);
-  await panel.bringToFront();
-  await button(panel, "Stop").click();
-  await expect(panel.getByText("Steps (1)")).toBeVisible();
-  await startRecording(panel, recorder, `${shop.shopUrl}/checkout`);
-  await panel.bringToFront();
-  await button(panel, "Stop").click();
+test("opens an earlier session from the top and deletes another", async ({
+  panel,
+  recorder,
+  shop,
+}) => {
+  await panel.setViewportSize({ width: 360, height: 250 });
+  const evidence = panel.getByRole("list", { name: "Evidence" });
+  for (const path of ["login", "checkout"]) {
+    await startRecording(panel, recorder, `${shop.shopUrl}/${path}`);
+    await expect(button(panel, "Saved sessions")).toHaveCount(0);
+    await panel.bringToFront();
+    await button(panel, "Stop").click();
+    await expect(evidence).toContainText(`/${path}`);
+  }
 
-  await panel.getByText("Saved sessions (2)").click();
-  await panel.getByText("Steps (1)").click();
+  await button(panel, "Saved sessions").click();
   const sessions = panel.getByRole("list", { name: "Saved sessions" }).getByRole("listitem");
-  const steps = panel.getByRole("list", { name: "Steps" });
-  await expect(steps).toContainText("/checkout");
+  await expect(sessions).toHaveCount(2);
+  await panel.evaluate(() => {
+    scrollTo(0, document.body.scrollHeight);
+  });
+  expect(await panel.evaluate(() => scrollY)).toBeGreaterThan(0);
   await sessions.nth(1).getByRole("button", { name: "Open session" }).click();
-  await panel.getByText("Steps (1)").click();
-  await expect(steps).toContainText("/login");
+  await expect(evidence).toContainText("/login");
+  await expect(panel.getByRole("status")).toHaveText("Session saved");
+  expect(await panel.evaluate(() => scrollY)).toBe(0);
 
+  await button(panel, "Saved sessions").click();
   await sessions.nth(1).getByRole("button", { name: "Delete session" }).click();
   await sessions.nth(1).getByRole("button", { name: "Keep" }).click();
   await expect(sessions).toHaveCount(2);
   await sessions.nth(1).getByRole("button", { name: "Delete session" }).click();
   await sessions.nth(1).getByRole("button", { name: "Delete", exact: true }).click();
   await expect(sessions).toHaveCount(1);
-  await panel.getByText("Steps (1)").click();
-  await expect(steps).toContainText("/checkout");
+  await sessions.getByRole("button", { name: "Open session" }).click();
+  await expect(evidence).toContainText("/checkout");
   expect(await recorder.sessions()).toHaveLength(1);
 });
 
@@ -128,7 +148,6 @@ test("shows why a change failed next to the part being edited", async ({
   await expect(panel.getByRole("listitem")).toHaveCount(2);
   await panel.bringToFront();
   await button(panel, "Stop").click();
-  await panel.getByText("Steps (2)").click();
   await button(panel, "Edit step 2").click();
   await panel.evaluate(() => {
     const answer = { ok: false, error: { type: "invalid-message" } };

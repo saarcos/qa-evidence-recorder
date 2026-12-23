@@ -83,6 +83,23 @@ describe("session monitor", () => {
     expect(monitor.current()).toMatchObject({ session: { id: "active" } });
   });
 
+  it("reads only the new events for the tape while recording", async () => {
+    const { store, monitor } = monitored();
+    await store.save({ session: session("a"), events: [stepEvent("a", 1)] });
+    await monitor.start();
+    const reads = vi.spyOn(store, "events");
+    await store.save({ events: [consoleEvent("a", 2, "error")] });
+    await monitor.refresh();
+    expect(reads).toHaveBeenLastCalledWith("a", 1);
+    expect(monitor.current()).toMatchObject({ marks: { steps: [1_000], errors: [1_000] } });
+    await store.save({
+      session: session("a", { status: "stopped" }),
+      deleted: { events: ["a-event-1"] },
+    });
+    await monitor.refresh();
+    expect(monitor.current()).toMatchObject({ marks: { steps: [], errors: [1_000] } });
+  });
+
   it("joins the notices that arrive while it reads", async () => {
     const { store, monitor } = monitored();
     const reads = vi.spyOn(store, "sessions");

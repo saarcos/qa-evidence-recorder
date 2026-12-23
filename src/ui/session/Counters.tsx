@@ -9,12 +9,14 @@ interface CounterProps {
 
 function Counter({ label, failures, failureLabel, total }: CounterProps) {
   return (
-    <div className="counter" role="group" aria-label={label}>
+    <div className="card counter" role="group" aria-label={label}>
       <strong className={failures > 0 ? "counter-value has-failures" : "counter-value"}>
         {failures}
       </strong>
-      <span>{failureLabel}</span>
-      <small>of {total} in total</small>
+      <span>
+        <b>{failureLabel}</b>
+        <small>of {total} in total</small>
+      </span>
     </div>
   );
 }

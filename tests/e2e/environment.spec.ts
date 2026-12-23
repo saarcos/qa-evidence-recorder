@@ -8,7 +8,7 @@ const tested = (panel: Page) => panel.getByRole("region", { name: "Tested versio
 
 async function openSettings(panel: Page) {
   await panel.bringToFront();
-  await panel.getByText("Settings", { exact: true }).click();
+  await button(panel, "Settings").click();
 }
 
 async function addRule(panel: Page, site: string, kind: string, label: string, target: string) {
@@ -18,10 +18,11 @@ async function addRule(panel: Page, site: string, kind: string, label: string, t
   await panel.getByLabel(label, { exact: true }).fill(target);
   await button(panel, "Save rule").click();
   await expect(button(panel, `Remove the rule for ${site}`)).toBeVisible();
+  await button(panel, "Back").click();
 }
 
 async function record(panel: Page) {
-  await button(panel, "Start").click();
+  await panel.getByRole("button", { name: /^(Start|New session)$/ }).click();
   await expect(panel.getByRole("status")).toHaveText("Recording");
 }
 
@@ -63,11 +64,11 @@ test("reads the version from each kind of rule", async ({ panel, recorder, shop 
   const { page } = await recorder.openTab(shop.shopUrl);
   await page.addScriptTag({ content: 'const APP = { version: "variable-7" };' });
   const site = new URL(shop.shopUrl).host;
-  await openSettings(panel);
   for (const [kind, label, target, expected] of [
     ["variable", "Variable name", "APP.version", "variable-7"],
     ["selector", "CSS selector", "footer", "This shop fails on purpose. No real data or payments."],
   ] as const) {
+    await openSettings(panel);
     await addRule(panel, site, kind, label, target);
     await page.bringToFront();
     await record(panel);
@@ -83,11 +84,11 @@ test("asks the site for its version without leaving a trace in the evidence", as
 }) => {
   const { page } = await recorder.openTab(shop.shopUrl);
   const site = new URL(shop.shopUrl).host;
-  await openSettings(panel);
   for (const [path, expected] of [
     ["/version.json", "1.4.2-demo Read with your rule"],
     ["/missing-version.json", "1.4.2-demo Read from the page."],
   ] as const) {
+    await openSettings(panel);
     await addRule(panel, site, "endpoint", "Path", path);
     await page.bringToFront();
     const asked = page.waitForResponse(`**${path}`);
@@ -147,9 +148,11 @@ test("hides a field added in settings, also in earlier sessions", async ({
   await panel.getByLabel("Field name").fill("cedula");
   await button(panel, "Hide this field").click();
   await expect(button(panel, "Remove cedula")).toBeVisible();
+  await button(panel, "Back").click();
+  await button(panel, "Export").click();
 
   const downloading = panel.waitForEvent("download");
-  await button(panel, "Export").click();
+  await button(panel, "Export .zip").click();
   const zip = unzipSync(await readFile(await (await downloading).path()));
   const exported = Object.values(zip)
     .map((bytes) => strFromU8(bytes))
@@ -157,6 +160,7 @@ test("hides a field added in settings, also in earlier sessions", async ({
   expect(exported).toContain("cedula=");
   expect(exported).not.toContain("0912345678");
 
+  await button(panel, "Back").click();
   await page.bringToFront();
   await record(panel);
   await send();

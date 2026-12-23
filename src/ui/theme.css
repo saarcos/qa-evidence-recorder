@@ -1,0 +1,48 @@
+@font-face {
+  font-family: Chivo;
+  font-weight: 400 800;
+  src: url("/fonts/chivo.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Chivo Mono";
+  font-weight: 400 600;
+  src: url("/fonts/chivo-mono.woff2") format("woff2");
+}
+
+:root {
+  color-scheme: light dark;
+  --background: light-dark(#edf1ef, #101615);
+  --card: light-dark(#ffffff, #1b2422);
+  --line: light-dark(#d3dbd7, #33403c);
+  --outline: light-dark(#7b8b85, #73847d);
+  --ink: light-dark(#14201e, #ecf2f0);
+  --on-ink: light-dark(#ffffff, #14201e);
+  --muted: light-dark(#51605b, #a3b3ad);
+  --danger: light-dark(#b3260f, #ff9a86);
+  --warning: light-dark(#7d4e00, #f5c35d);
+  --warning-surface: light-dark(#ffeec7, #3a2f12);
+  --sans: Chivo, "Segoe UI", system-ui, sans-serif;
+  --mono: "Chivo Mono", Consolas, ui-monospace, monospace;
+}
+
+[data-status] {
+  --deck: #1c2b28;
+  --on-deck: #ffffff;
+  --deck-action: #1c2b28;
+}
+
+[data-status="recording"] {
+  --deck: #bf2c17;
+  --deck-action: #8f1c0b;
+}
+
+[data-status="interrupted"] {
+  --deck: #f2b632;
+  --on-deck: #1d1603;
+  --deck-action: #ffffff;
+}
+
+[data-status="stopped"] {
+  --deck: #14604b;
+}

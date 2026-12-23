@@ -989,11 +989,11 @@ El recorder se prueba en Chromium y no con un DOM simulado: así no hace falta o
 **Archivos esperados**
 
 - `src/core/model/step-correction.ts`
-- `src/ui/review/StepList.tsx`
+- `src/ui/review/StepItem.tsx`
 - `src/ui/review/StepForm.tsx`
-- `src/ui/review/BugList.tsx`
-- `src/ui/review/ScreenshotGrid.tsx`
-- `src/ui/sessions/SessionList.tsx`
+- `src/ui/review/Review.tsx`
+- `src/ui/review/ScreenshotItem.tsx`
+- `src/ui/sessions/HomeScreen.tsx`
 - `src/ui/components/ConfirmDelete.tsx`
 - `src/platform/messaging/contract.ts`
 - `tests/unit/application/review-session.test.ts`
@@ -1010,6 +1010,8 @@ El recorder se prueba en Chromium y no con un DOM simulado: así no hace falta o
 
 #### T-25: Rediseño del panel
 
+**Estado:** hecho el 2026-12-23
+
 **Depende de:** T-14
 
 **Qué se construye.** Un diseño propio para el panel: jerarquía, tipografía, color, espaciado e íconos, aplicado a todas las pantallas que existen después de T-14. Lo pidió Sebastián el 2026-12-22. Se hace en este punto para diseñar de una vez grabación, bugs, revisión y exportación. Antes de programar se le presentan varias propuestas visuales con pros y contras.
@@ -1019,17 +1021,25 @@ El recorder se prueba en Chromium y no con un DOM simulado: así no hace falta o
 - `src/ui/app.css`
 - `src/ui/theme.css`
 - `src/ui/components/`
-- Las pantallas de `src/ui/`, solo en su marcado y estilos
+- `src/ui/session/SessionHeader.tsx`
+- `src/ui/session/EventTape.tsx`
+- `src/core/report/session-tape.ts`
+- `src/application/session-monitor.ts`
+- `public/fonts/`
+- `public/icon/`
+- Las demás pantallas de `src/ui/`
 
 **Resultado final.** Un panel que se ve como un producto terminado y se entiende de un vistazo mientras se prueba.
 
 **Criterios de aceptación**
 
-- [ ] Sebastián eligió una de las propuestas.
-- [ ] El estado de la grabación se distingue sin leer y sin depender solo del color.
-- [ ] Se ve bien en claro, en oscuro y con el panel en su ancho mínimo.
-- [ ] El contraste cumple WCAG AA y todo se puede usar con el teclado.
-- [ ] No cambia el comportamiento, y los tests del panel siguen pasando.
+- [x] Sebastián eligió una de las propuestas.
+- [x] El estado de la grabación se distingue sin leer y sin depender solo del color.
+- [x] Se ve bien en claro, en oscuro y con el panel en su ancho mínimo.
+- [x] El contraste cumple WCAG AA y todo se puede usar con el teclado.
+- [x] Grabar, editar y exportar funcionan igual. Solo se agregan el cronómetro, la cinta de eventos y la navegación entre pantallas, aprobados por Sebastián el 2026-12-22.
+- [x] Al abrir una sesión guardada, el panel la muestra desde arriba.
+- [x] No se agregan permisos ni dependencias.
 
 #### T-15: Línea de tiempo y reporte
 
@@ -1282,7 +1292,12 @@ No se empiezan sin aprobación de Sebastián. Se detallan cuando toque.
 
 - **Pasos en el panel:** los últimos cinco, aprobado por Sebastián el 2026-12-22. Permite comprobar al momento que se graba bien. Editarlos y borrarlos llega en T-14.
 - **Texto de los pasos:** se guarda la acción con sus datos y la frase se genera al mostrarla, así cambiar la redacción no afecta a las sesiones guardadas.
-- **Rediseño del panel:** ticket T-25, después de T-14 y antes de T-15.
+- **Rediseño del panel:** cabecera que cambia de color y de símbolo según el estado, con cronómetro y cinta de eventos. Elegida por Sebastián el 2026-12-22 entre tres propuestas.
+- **Cinta de eventos:** pasos, errores de consola y bugs en el tiempo. El panel lee esas horas de IndexedDB, y durante la grabación solo lee los eventos nuevos. El service worker no cambia.
+- **Pantallas del panel:** sesión, sesiones guardadas, exportación y ajustes. Cada una empieza desde arriba, porque al abrir una sesión desde la lista parecía que no pasaba nada.
+- **Texto de un bug sin guardar:** se conserva mientras el panel siga abierto, aunque se cambie de pantalla o se detenga la grabación.
+- **Tipografía:** Chivo y Chivo Mono, incluidas como archivos con su licencia OFL. No se usa un paquete de npm ni se descargan al abrir el panel.
+- **Ícono:** una Q que también es una lupa, con un punto rojo de grabación, elegido por Sebastián el 2026-12-22. El borde claro la separa de las barras oscuras.
 - **Zip:** `fflate`, elegida por Sebastián el 2026-12-22 frente a `client-zip`, que no comprime, y a escribir el formato a mano. Se usa la versión síncrona, porque la asíncrona crea workers desde `blob:` y la política de la extensión los bloquea.
 - **Qué sesión se exporta:** la que está abierta en el panel, ya detenida. Por defecto es la última y se puede abrir otra desde la lista. Si se graba una nueva, el panel pasa a mostrarla.
 - **Corrección de un paso:** se cambian el nombre y el valor, y la frase se vuelve a generar. Elegida por Sebastián el 2026-12-22 frente a reescribir la frase, porque el dato corregido reemplaza al original en todos los archivos. Un valor `[hidden]` no se edita, y la navegación solo se borra.

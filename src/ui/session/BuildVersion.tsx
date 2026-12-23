@@ -34,8 +34,8 @@ export function BuildVersion({ session, suggestion, busy, onSave }: BuildVersion
   }
 
   return (
-    <section className="tested" aria-labelledby="tested-title">
-      <h3 id="tested-title">Tested version</h3>
+    <section className="card tested" aria-labelledby="tested-title">
+      <h2 id="tested-title">Tested version</h2>
       <p>
         <strong>{build.value ?? "Not detected"}</strong> {ORIGINS[build.source]}
       </p>

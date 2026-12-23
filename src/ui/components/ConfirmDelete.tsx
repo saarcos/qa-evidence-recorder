@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { IconButton } from "./IconButton";
 
 interface ConfirmDeleteProps {
   subject: string;
@@ -12,22 +13,19 @@ export function ConfirmDelete({ subject, consequence, busy, onConfirm }: Confirm
 
   if (!confirming) {
     return (
-      <button
-        type="button"
-        className="secondary"
-        aria-label={`Delete ${subject}`}
+      <IconButton
+        icon="trash"
+        label={`Delete ${subject}`}
         disabled={busy}
         onClick={() => {
           setConfirming(true);
         }}
-      >
-        Delete
-      </button>
+      />
     );
   }
 
   return (
-    <div role="group" aria-label={`Confirm deleting ${subject}`} className="warning confirm">
+    <div role="group" aria-label={`Confirm deleting ${subject}`} className="notice confirm">
       <p>{consequence} This cannot be undone.</p>
       <div className="actions">
         <button
@@ -42,6 +40,7 @@ export function ConfirmDelete({ subject, consequence, busy, onConfirm }: Confirm
         </button>
         <button
           type="button"
+          className="danger"
           disabled={busy}
           onClick={() => {
             setConfirming(false);

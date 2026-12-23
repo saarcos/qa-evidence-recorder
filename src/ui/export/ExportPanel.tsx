@@ -1,26 +1,39 @@
 import { useEffect, useState } from "react";
 import type { HarContent, SessionExporter, TokenAvailability } from "@/application/export-session";
+import type { SessionCounters } from "@/application/ports";
+import type { Session } from "@/core/model/session";
+import { Icon } from "../components/Icon";
+import { Notice } from "../components/Notice";
+import { ScreenBar } from "../components/ScreenBar";
+import { environmentText } from "../session/environment-text";
 import { tokenNotice } from "./notices";
 
 interface ExportPanelProps {
-  sessionId: string;
-  screenshots: number;
-  untitledBugs: number;
+  session: Session;
+  counters: SessionCounters;
+  bugs: number;
+  steps: number;
   exporter: SessionExporter;
   download: (fileName: string, content: Uint8Array<ArrayBuffer>) => void;
+  onBack: () => void;
 }
 
 type Step = "ready" | "confirming" | "exporting";
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+const amount = (count: number, name: string) => `${String(count)} ${name}${count === 1 ? "" : "s"}`;
+
 export function ExportPanel({
-  sessionId,
-  screenshots,
-  untitledBugs,
+  session,
+  counters,
+  bugs,
+  steps,
   exporter,
   download,
+  onBack,
 }: ExportPanelProps) {
+  const { id: sessionId, build, environment } = session;
   const [tokens, setTokens] = useState<TokenAvailability | null>(null);
   const [withTokens, setWithTokens] = useState(false);
   const [step, setStep] = useState<Step>("ready");
@@ -56,95 +69,144 @@ export function ExportPanel({
   }
 
   const canRestore = tokens !== null && tokens.missing < tokens.used;
+  const choices = [
+    {
+      label: "Hidden tokens",
+      explanation: "Safer to attach to a ticket.",
+      value: false,
+      available: true,
+    },
+    {
+      label: "Real tokens",
+      explanation: tokenNotice(tokens),
+      value: true,
+      available: canRestore,
+    },
+  ];
 
   return (
-    <section className="export" aria-labelledby="export-title">
-      <h2 id="export-title">Export evidence</h2>
-      <p>A .zip with the session, bugs, screenshots, console and network log (HAR).</p>
-      {untitledBugs > 0 && (
-        <p role="note" className="warning">
-          {untitledBugs === 1
-            ? "1 bug has no title."
-            : `${String(untitledBugs)} bugs have no title.`}{" "}
-          Add a title or delete the bug before exporting. <a href="#bugs-title">Go to bugs</a>
-        </p>
-      )}
-      {screenshots > 0 && (
-        <p role="note" className="warning">
-          Screenshots are exported exactly as the page looked. Passwords, tokens and personal data
-          visible in them are not hidden, so check each image before sharing it.
-        </p>
-      )}
-      <label className="choice">
-        <input
-          type="checkbox"
-          checked={withTokens}
-          disabled={!canRestore || step !== "ready"}
-          aria-describedby="token-notice"
-          onChange={(event) => {
-            setWithTokens(event.target.checked);
-          }}
-        />
-        Include real tokens in the HAR
-      </label>
-      <p id="token-notice" className="hint">
-        {tokenNotice(tokens)}
-      </p>
-      {problem !== null && (
-        <p role="alert" className="error">
-          {problem}
-        </p>
-      )}
-      {step === "confirming" ? (
-        <div role="group" aria-label="Confirm real tokens" className="warning">
-          <p>
-            Anyone with this file can use the account you tested with. Share it only with people you
-            trust. Passwords stay hidden.
+    <>
+      <ScreenBar title="Export evidence" onBack={onBack} />
+      <div className="content">
+        <dl className="card facts">
+          <div>
+            <dt>Evidence</dt>
+            <dd>
+              {[
+                amount(bugs, "bug"),
+                amount(steps, "step"),
+                amount(counters.screenshots, "screenshot"),
+              ].join(", ")}
+            </dd>
+          </div>
+          <div>
+            <dt>Errors</dt>
+            <dd>
+              {[
+                amount(counters.consoleErrors, "console error"),
+                amount(counters.failedRequests, "failed request"),
+              ].join(", ")}
+            </dd>
+          </div>
+          <div>
+            <dt>Version</dt>
+            <dd>{build.value ?? "Not detected"}</dd>
+          </div>
+          <div>
+            <dt>Environment</dt>
+            <dd>{environmentText(environment)}</dd>
+          </div>
+        </dl>
+        <fieldset className="choices">
+          <legend>Network log (HAR)</legend>
+          <div className="card">
+            {choices.map(({ label, explanation, value, available }) => (
+              <div key={label} className="choice">
+                <input
+                  type="radio"
+                  name="har"
+                  id={`har-${String(value)}`}
+                  checked={withTokens === value}
+                  disabled={!available || step !== "ready"}
+                  aria-describedby={`har-${String(value)}-text`}
+                  onChange={() => {
+                    setWithTokens(value);
+                  }}
+                />
+                <div>
+                  <label htmlFor={`har-${String(value)}`}>{label}</label>
+                  <small id={`har-${String(value)}-text`}>{explanation}</small>
+                </div>
+              </div>
+            ))}
+          </div>
+        </fieldset>
+        {counters.screenshots > 0 && (
+          <Notice>
+            Screenshots are exported exactly as the page looked. Passwords, tokens and personal data
+            visible in them are not hidden, so check each image before sharing it.
+          </Notice>
+        )}
+        <details>
+          <summary>Check the files before sharing them</summary>
+          <p>Passwords and known tokens are hidden, but these are not detected:</p>
+          <ul>
+            <li>Personal data, such as names and emails.</li>
+            <li>Secrets sent under a name the extension does not know.</li>
+            <li>Tokens the page printed to the console without a label.</li>
+            <li>The content of files uploaded in a form.</li>
+          </ul>
+        </details>
+      </div>
+      <footer>
+        {problem !== null && (
+          <p role="alert" className="error">
+            {problem}
           </p>
+        )}
+        {step === "confirming" ? (
+          <div role="group" aria-label="Confirm real tokens">
+            <p>
+              Anyone with this file can use the account you tested with. Share it only with people
+              you trust. Passwords stay hidden.
+            </p>
+            <div className="actions">
+              <button
+                type="button"
+                className="secondary"
+                autoFocus
+                onClick={() => {
+                  setStep("ready");
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void exportWith("real-tokens");
+                }}
+              >
+                Export with tokens
+              </button>
+            </div>
+          </div>
+        ) : (
           <div className="actions">
             <button
               type="button"
-              className="secondary"
+              disabled={step === "exporting"}
               onClick={() => {
-                setStep("ready");
+                if (withTokens) setStep("confirming");
+                else void exportWith("redacted");
               }}
             >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                void exportWith("real-tokens");
-              }}
-            >
-              Export with tokens
+              <Icon name="download" />
+              {step === "exporting" ? "Exporting…" : "Export .zip"}
             </button>
           </div>
-        </div>
-      ) : (
-        <div className="actions">
-          <button
-            type="button"
-            disabled={step === "exporting" || untitledBugs > 0}
-            onClick={() => {
-              if (withTokens) setStep("confirming");
-              else void exportWith("redacted");
-            }}
-          >
-            {step === "exporting" ? "Exporting…" : "Export"}
-          </button>
-        </div>
-      )}
-      <details>
-        <summary>Check the files before sharing them</summary>
-        <p>Passwords and known tokens are hidden, but these are not detected:</p>
-        <ul>
-          <li>Personal data, such as names and emails.</li>
-          <li>Secrets sent under a name the extension does not know.</li>
-          <li>Tokens the page printed to the console without a label.</li>
-          <li>The content of files uploaded in a form.</li>
-        </ul>
-      </details>
-    </section>
+        )}
+      </footer>
+    </>
   );
 }
