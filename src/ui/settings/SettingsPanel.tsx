@@ -1,6 +1,7 @@
 import { ScreenBar } from "../components/ScreenBar";
 import { BugWindowFields } from "./BugWindowFields";
 import { BuildRules } from "./BuildRules";
+import { PromptInstructions } from "./PromptInstructions";
 import { RedactionKeys } from "./RedactionKeys";
 import { TemplateEditor } from "./TemplateEditor";
 import type { EditableSettings } from "./use-settings";
@@ -42,6 +43,12 @@ export function SettingsPanel({ editable, currentSite, onBack }: SettingsPanelPr
               templates={settings.ticketTemplates}
               onChange={(ticketTemplates) => {
                 void save({ ticketTemplates });
+              }}
+            />
+            <PromptInstructions
+              saved={settings.extraInstructions}
+              onChange={(extraInstructions) => {
+                void save({ extraInstructions });
               }}
             />
             <BugWindowFields

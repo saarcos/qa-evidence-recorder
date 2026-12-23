@@ -24,8 +24,10 @@ export interface Settings {
   redactionKeys: string[];
   ticketTemplates: TicketTemplate[];
   lastTemplateId: string | null;
+  extraInstructions: string;
 }
 
+export const MAX_INSTRUCTIONS_LENGTH = 5_000;
 export const MAX_WINDOW_SECONDS = 600;
 export const DEFAULT_BUG_WINDOW: BugWindow = { beforeSeconds: 30, afterSeconds: 5 };
 
@@ -89,5 +91,8 @@ export function parseSettings(stored: Partial<Record<keyof Settings, unknown>>):
     redactionKeys: listOf(stored.redactionKeys).filter((key) => typeof key === "string"),
     ticketTemplates: templates.length > 0 ? templates : [DEFAULT_TEMPLATE],
     lastTemplateId: typeof stored.lastTemplateId === "string" ? stored.lastTemplateId : null,
+    extraInstructions: isTextUpTo(stored.extraInstructions, MAX_INSTRUCTIONS_LENGTH)
+      ? stored.extraInstructions
+      : "",
   };
 }

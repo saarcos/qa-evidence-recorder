@@ -34,6 +34,7 @@ export function memorySettings(saved: Partial<Settings> = {}): SettingsStore {
     redactionKeys: [],
     ticketTemplates: [DEFAULT_TEMPLATE],
     lastTemplateId: null,
+    extraInstructions: "",
     ...saved,
   };
   return {

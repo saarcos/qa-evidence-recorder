@@ -63,6 +63,7 @@ describe("stored settings", () => {
       redactionKeys: [],
       ticketTemplates: [DEFAULT_TEMPLATE],
       lastTemplateId: null,
+      extraInstructions: "",
     });
   });
 
@@ -81,6 +82,7 @@ describe("stored settings", () => {
       bugWindow: { beforeSeconds: 60, afterSeconds: -1 },
       ticketTemplates: [template, { ...template, text: " " }, { ...template, name: 7 }, null],
       lastTemplateId: 7,
+      extraInstructions: ["Create it in ADO"],
     });
     expect(parsed).toEqual({
       buildRules: [valid],
@@ -89,6 +91,7 @@ describe("stored settings", () => {
       bugWindow: { beforeSeconds: 60, afterSeconds: 5 },
       ticketTemplates: [template],
       lastTemplateId: null,
+      extraInstructions: "",
     });
   });
 });

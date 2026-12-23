@@ -127,7 +127,7 @@ export function createSessionExporter({
       bugs,
       screenshots,
       storedTokens,
-      { redactionKeys, bugWindow, ticketTemplates },
+      { redactionKeys, bugWindow, ticketTemplates, extraInstructions },
     ] = await Promise.all([
       store.session(sessionId),
       store.events(sessionId),
@@ -195,6 +195,7 @@ export function createSessionExporter({
       tokens,
       redactionKeys,
       bugWindow,
+      extraInstructions,
       ticketContent,
     };
   }
@@ -211,12 +212,19 @@ export function createSessionExporter({
     },
 
     async bugPrompt({ sessionId, bugId, templateId }) {
-      const { bugs, entries, ticketContent } = await cleanEvidence(sessionId, templateId);
+      const { bugs, entries, extraInstructions, ticketContent } = await cleanEvidence(
+        sessionId,
+        templateId,
+      );
       const index = bugs.findIndex(({ id }) => id === bugId);
       const bug = bugs[index];
       if (!bug) throw new Error("The bug no longer exists");
       if (bug.status === "draft") throw new Error("Add a title to the bug first");
-      return bugPrompt({ ...ticketContent(bug, index, REDACTED_HAR).content, entries });
+      return bugPrompt({
+        ...ticketContent(bug, index, REDACTED_HAR).content,
+        entries,
+        extraInstructions,
+      });
     },
 
     async exportSession({ sessionId, har, templateId }) {
@@ -230,6 +238,7 @@ export function createSessionExporter({
         tokens,
         redactionKeys,
         bugWindow,
+        extraInstructions,
         ticketContent,
       } = await cleanEvidence(sessionId, templateId);
       if (bugs.some(({ status }) => status === "draft")) {
@@ -247,7 +256,7 @@ export function createSessionExporter({
         const { path, content } = ticketContent(bug, index, networkFile);
         return [
           [`${path}ticket.md`, strToU8(bugTicket({ ...content, rows }))],
-          [`${path}prompt.md`, strToU8(bugPrompt({ ...content, entries }))],
+          [`${path}prompt.md`, strToU8(bugPrompt({ ...content, entries, extraInstructions }))],
         ];
       });
       const report = sessionReport({

@@ -132,6 +132,17 @@ test("shows the AI prompt of a bug and copies it", async ({ context, panel, reco
 
   await button(panel, "Back").click();
   await expect(panel.getByRole("list", { name: "Evidence" })).toContainText("Payment fails");
+
+  await button(panel, "Settings").click();
+  await panel.getByLabel("Extra instructions").fill("Create it as a Bug in ADO.");
+  await button(panel, "Save instructions").click();
+  await expect(button(panel, "Save instructions")).toBeDisabled();
+  await panel.reload();
+  await button(panel, "Settings").click();
+  await expect(panel.getByLabel("Extra instructions")).toHaveValue("Create it as a Bug in ADO.");
+  await button(panel, "Back").click();
+  await button(panel, "AI prompt for bug 1").click();
+  await expect(prompt).toHaveValue(/\n\nCreate it as a Bug in ADO\.\n\n# Template\n/);
 });
 
 test("saves a page message and takes the screenshot when it closes", async ({
