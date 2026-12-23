@@ -578,6 +578,15 @@ Pruebas con extensiones mínimas en Chrome for Testing 159 sobre Linux. F12 tamb
 
 Fuentes: [chrome.debugger](https://developer.chrome.com/docs/extensions/reference/api/debugger), [ciclo de vida del service worker](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle), [sidePanel](https://developer.chrome.com/docs/extensions/reference/api/sidePanel), [almacenamiento](https://developer.chrome.com/docs/extensions/develop/concepts/storage-and-cookies), [permisos](https://developer.chrome.com/docs/extensions/reference/permissions-list), [políticas de `debugger`](https://developer.chrome.com/blog/debugger-enterprise-policy-restrictions), [Playwright con extensiones](https://playwright.dev/docs/chrome-extensions).
 
+### 6.3 Prueba manual
+
+Los tests E2E no cubren esto. Se comprueba en Chrome estable, con la extensión recargada, antes de publicar una versión:
+
+1. El ícono de la barra abre el panel lateral junto a la página.
+2. `Alt+Shift+M` marca un bug con el panel abierto y con el panel cerrado.
+3. Abrir DevTools con F12 no interrumpe la grabación.
+4. Cancelar desde la barra de aviso de depuración deja la sesión interrumpida, y Reconnect la continúa.
+
 ## 7. Tickets de implementación
 
 Se trabaja un ticket a la vez, en orden, cada uno en su rama y con su pull request hacia `main`. Un ticket termina con sus criterios cumplidos, los checks `check` y `e2e` en verde y el PR fusionado por Sebastián. El PR explica qué se hizo y por qué. Al cerrar cada fase se para para revisión.
@@ -1200,7 +1209,7 @@ Aquí termina el MVP. Se publica la primera versión y se usa en trabajo real an
 
 **Depende de:** T-17, T-18
 
-**Qué se construye.** Escenarios completos con Playwright sobre su Chromium. El panel se abre como página y recibe la pestaña mediante un parámetro que solo existe en el build de test.
+**Qué se construye.** Escenarios completos con Playwright sobre su Chromium, que se suman a los tests de cada ticket. El panel se abre como página y graba la pestaña que está delante. Los tests que necesitan matar el worker o leer la base usan una copia temporal de la extensión con otro `background.js`, así que la extensión no lleva código de prueba.
 
 **Archivos esperados**
 
@@ -1208,14 +1217,15 @@ Aquí termina el MVP. Se publica la primera versión y se usa en trabajo real an
 - `tests/e2e/interrupted-session.spec.ts`
 - `tests/e2e/worker-restart.spec.ts`
 - `tests/e2e/redaction.spec.ts`
+- `tests/e2e/panel-actions.ts`
 
 **Resultado final.** Los flujos críticos se comprueban sin intervención.
 
 **Criterios de aceptación**
 
-- [ ] Cubre flujo completo, sesión interrumpida, reinicio del worker, contraseña oculta y censura.
-- [ ] El parámetro de test no existe en el build de producción.
-- [ ] El atajo queda en una lista corta de prueba manual.
+- [x] Cubre flujo completo, sesión interrumpida, reinicio del worker, contraseña oculta y censura.
+- [x] El build de producción no contiene código de test.
+- [x] El atajo queda en una lista corta de prueba manual (6.3).
 
 #### T-20: Integración continua
 

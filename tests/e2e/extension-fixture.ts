@@ -18,6 +18,7 @@ interface SharedFixtures {
 export const launchWithExtension = (extensionPath: string, profile = "") =>
   chromium.launchPersistentContext(profile, {
     channel: "chromium",
+    viewport: null,
     args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
   });
 
