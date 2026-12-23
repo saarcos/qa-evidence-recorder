@@ -1,5 +1,6 @@
 import { MAX_DETAIL_LENGTH, MAX_TITLE_LENGTH, SEVERITIES, type BugDetails } from "@/core/model/bug";
 import type { SessionCommand } from "@/core/model/session-command";
+import { MAX_STEP_TEXT_LENGTH, type StepCorrection } from "@/core/model/step-correction";
 import { MAX_BUILD_LENGTH } from "@/core/normalize/build";
 
 export type PanelRequest = SessionCommand | { type: "sync" };
@@ -27,6 +28,18 @@ function parseBugDetails(value: unknown): BugDetails | null {
     details[field] = text;
   }
   return details;
+}
+
+const isStepText = (value: unknown): value is string =>
+  typeof value === "string" && value.trim() !== "" && value.length <= MAX_STEP_TEXT_LENGTH;
+
+function parseStepCorrection(received: unknown): StepCorrection | null {
+  if (typeof received !== "object" || received === null || !("label" in received)) return null;
+  const { label } = received;
+  const value = "value" in received ? received.value : undefined;
+  if (!isStepText(label)) return null;
+  if (value === undefined) return { label: label.trim() };
+  return isStepText(value) ? { label: label.trim(), value: value.trim() } : null;
 }
 
 export function parseMessage(value: unknown): Message | null {
@@ -59,6 +72,39 @@ export function parseMessage(value: unknown): Message | null {
         ? { type: value.type, sessionId, bugId, details }
         : null;
     }
+    case "delete-bug":
+      return "sessionId" in value &&
+        typeof value.sessionId === "string" &&
+        "bugId" in value &&
+        typeof value.bugId === "string"
+        ? { type: value.type, sessionId: value.sessionId, bugId: value.bugId }
+        : null;
+    case "correct-step": {
+      if (!("sessionId" in value && "stepId" in value && "correction" in value)) return null;
+      const { sessionId, stepId } = value;
+      const correction = parseStepCorrection(value.correction);
+      return typeof sessionId === "string" && typeof stepId === "string" && correction
+        ? { type: value.type, sessionId, stepId, correction }
+        : null;
+    }
+    case "delete-step":
+      return "sessionId" in value &&
+        typeof value.sessionId === "string" &&
+        "stepId" in value &&
+        typeof value.stepId === "string"
+        ? { type: value.type, sessionId: value.sessionId, stepId: value.stepId }
+        : null;
+    case "delete-screenshot":
+      return "sessionId" in value &&
+        typeof value.sessionId === "string" &&
+        "screenshotId" in value &&
+        typeof value.screenshotId === "string"
+        ? { type: value.type, sessionId: value.sessionId, screenshotId: value.screenshotId }
+        : null;
+    case "delete-session":
+      return "sessionId" in value && typeof value.sessionId === "string"
+        ? { type: value.type, sessionId: value.sessionId }
+        : null;
     default:
       return null;
   }

@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { MAX_STEP_TEXT_LENGTH } from "@/core/model/step-correction";
 import { parseMessage } from "@/platform/messaging/contract";
 
 it.each([
@@ -16,6 +17,17 @@ it.each([
     bugId: "b",
     details: { title: "Payment fails", severity: "high", actual: "Error 500" },
   },
+  { type: "delete-bug", sessionId: "a", bugId: "b" },
+  { type: "correct-step", sessionId: "a", stepId: "b", correction: { label: "Coupon" } },
+  {
+    type: "correct-step",
+    sessionId: "a",
+    stepId: "b",
+    correction: { label: "Coupon", value: "SAVE10" },
+  },
+  { type: "delete-step", sessionId: "a", stepId: "b" },
+  { type: "delete-screenshot", sessionId: "a", screenshotId: "b" },
+  { type: "delete-session", sessionId: "a" },
 ])("accepts $type", (message) => {
   expect(parseMessage(message)).toEqual(message);
 });
@@ -43,6 +55,18 @@ it.each([
     { title: "Payment fails", severity: "urgent" },
     { title: "Payment fails", severity: "high", actual: 500 },
   ].map((details) => ({ type: "save-bug", sessionId: "a", bugId: "b", details })),
+  ...[
+    undefined,
+    {},
+    { label: " " },
+    { label: "x".repeat(MAX_STEP_TEXT_LENGTH + 1) },
+    { label: "Coupon", value: "" },
+    { label: "Coupon", value: 10 },
+  ].map((correction) => ({ type: "correct-step", sessionId: "a", stepId: "b", correction })),
+  { type: "delete-bug", sessionId: "a" },
+  { type: "delete-step", sessionId: "a", stepId: 1 },
+  { type: "delete-screenshot", screenshotId: "b" },
+  { type: "delete-session" },
 ])("rejects %j", (message) => {
   expect(parseMessage(message)).toBeNull();
 });

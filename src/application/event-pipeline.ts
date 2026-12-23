@@ -10,7 +10,7 @@ import {
   redactSession,
   type RedactionResult,
 } from "@/core/redaction/redact";
-import type { Clock, SecretVault, SessionStore, SettingsStore } from "./ports";
+import type { Clock, DeletedEvidence, SecretVault, SessionStore, SettingsStore } from "./ports";
 
 export interface EvidenceWrite {
   session?: Session;
@@ -19,6 +19,7 @@ export interface EvidenceWrite {
   networkEntries?: NetworkEntryDraft[];
   bugs?: Bug[];
   screenshots?: Screenshot[];
+  deleted?: DeletedEvidence;
 }
 
 export interface EventPipeline {
@@ -118,11 +119,19 @@ export function createEventPipeline({
       screenshots.push(await redact(redactScreenshot(screenshot, options)));
     }
 
+    const deletedIn = (name: keyof DeletedEvidence) =>
+      writes.flatMap((write) => write.deleted?.[name] ?? []);
+
     await store.save({
       events,
       networkEntries,
       bugs,
       screenshots,
+      deleted: {
+        events: deletedIn("events"),
+        bugs: deletedIn("bugs"),
+        screenshots: deletedIn("screenshots"),
+      },
       ...(session && {
         session: await redact(redactSession(session, options)),
       }),

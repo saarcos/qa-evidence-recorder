@@ -4,9 +4,10 @@ import type { Screenshot } from "@/core/model/bug";
 interface ScreenshotPreviewProps {
   screenshotId: string;
   load: (screenshotId: string) => Promise<Screenshot | null>;
+  description: string;
 }
 
-export function ScreenshotPreview({ screenshotId, load }: ScreenshotPreviewProps) {
+export function ScreenshotPreview({ screenshotId, load, description }: ScreenshotPreviewProps) {
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -34,5 +35,5 @@ export function ScreenshotPreview({ screenshotId, load }: ScreenshotPreviewProps
   }, [load, screenshotId]);
 
   if (failed) return <p className="hint">The screenshot could not be shown.</p>;
-  return url === null ? null : <img src={url} alt="Page when the bug was marked" />;
+  return url === null ? null : <img src={url} alt={description} />;
 }

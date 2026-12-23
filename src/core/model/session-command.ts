@@ -1,5 +1,6 @@
 import type { BugDetails } from "./bug";
 import type { InvalidTransition } from "./session";
+import type { StepCorrection } from "./step-correction";
 
 export type SessionCommand =
   | { type: "start"; tabId: number }
@@ -8,13 +9,21 @@ export type SessionCommand =
   | { type: "set-build"; sessionId: string; value: string }
   | { type: "mark-bug" }
   | { type: "take-screenshot" }
-  | { type: "save-bug"; sessionId: string; bugId: string; details: BugDetails };
+  | { type: "save-bug"; sessionId: string; bugId: string; details: BugDetails }
+  | { type: "delete-bug"; sessionId: string; bugId: string }
+  | { type: "correct-step"; sessionId: string; stepId: string; correction: StepCorrection }
+  | { type: "delete-step"; sessionId: string; stepId: string }
+  | { type: "delete-screenshot"; sessionId: string; screenshotId: string }
+  | { type: "delete-session"; sessionId: string };
 
 export type SessionError =
   | InvalidTransition
   | { type: "session-active"; sessionId: string }
   | { type: "session-missing" }
+  | { type: "session-in-progress" }
   | { type: "bug-missing" }
+  | { type: "step-missing" }
+  | { type: "screenshot-missing" }
   | { type: "not-recording" }
   | { type: "screenshot-failed" }
   | { type: "page-restricted" }

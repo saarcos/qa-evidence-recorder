@@ -25,7 +25,8 @@ export function startBackground() {
   });
   const store = announceWrites(createSessionStore(createDatabaseConnection()), (batch) => {
     void announceSessionChange(browser.runtime);
-    if (!batch || batch.session || batch.bugs?.length) void showUntitledBugs();
+    const { session, bugs, deleted } = batch ?? {};
+    if (!batch || session || bugs?.length || deleted?.bugs?.length) void showUntitledBugs();
   });
   const showUntitledBugs = async () => {
     await showCount(await countUntitledBugs(store));

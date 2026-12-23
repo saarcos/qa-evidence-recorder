@@ -118,7 +118,7 @@ export function SessionView({ state, busy, shortcut, onAction }: SessionViewProp
                 : `${String(screenshots)} screenshots saved`}
             </p>
           )}
-          <RecentSteps actions={state.actions} />
+          {status !== "stopped" && <RecentSteps actions={state.actions} />}
         </section>
       );
     }

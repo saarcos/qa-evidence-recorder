@@ -11,6 +11,8 @@ export interface BugMarker {
   mark: (session: Session, markedAt: number) => Promise<void>;
   takeScreenshot: (session: RecordedTab) => Promise<CommandResult>;
   saveDetails: (sessionId: string, bugId: string, details: BugDetails) => Promise<CommandResult>;
+  deleteBug: (sessionId: string, bugId: string) => Promise<CommandResult>;
+  deleteScreenshot: (sessionId: string, screenshotId: string) => Promise<CommandResult>;
   resumeCaptures: (session: RecordedTab) => Promise<void>;
   finishCaptures: (sessionId: string) => Promise<void>;
   abandonCaptures: (sessionId: string) => Promise<void>;
@@ -18,9 +20,25 @@ export interface BugMarker {
 
 interface MarkerDependencies {
   connection: Pick<DebuggerPort, "captureScreenshot" | "pageUrl">;
-  store: Pick<SessionStore, "bugs" | "latestEvent" | "recentActions">;
+  store: Pick<SessionStore, "bugs" | "latestEvent" | "recentActions" | "screenshot">;
   pipeline: EventPipeline;
   clock: Clock;
+}
+
+function describedBug(bug: Bug, details: BugDetails): Bug {
+  const { id, sessionId, markedAt, url, capture, dialogMessage, screenshotIds, scriptIds } = bug;
+  return {
+    ...details,
+    id,
+    sessionId,
+    status: "ready",
+    markedAt,
+    url,
+    capture,
+    ...(dialogMessage !== undefined && { dialogMessage }),
+    screenshotIds,
+    scriptIds,
+  };
 }
 
 export function createBugMarker({
@@ -162,13 +180,38 @@ export function createBugMarker({
     },
 
     async saveDetails(sessionId, bugId, details) {
-      const saved = await edit(sessionId, bugId, (bug) => ({
-        ...bug,
-        ...details,
-        status: "ready",
-      }));
+      const saved = await edit(sessionId, bugId, (bug) => describedBug(bug, details));
       return saved ? { ok: true } : { ok: false, error: { type: "bug-missing" } };
     },
+
+    deleteBug: (sessionId, bugId) =>
+      inOrder<CommandResult>(async () => {
+        const bug = (await store.bugs(sessionId)).find(({ id }) => id === bugId);
+        if (!bug) return { ok: false, error: { type: "bug-missing" } };
+        await pipeline.write(sessionId, {
+          deleted: { bugs: [bugId], screenshots: bug.screenshotIds },
+        });
+        return { ok: true };
+      }),
+
+    deleteScreenshot: (sessionId, screenshotId) =>
+      inOrder<CommandResult>(async () => {
+        const screenshot = await store.screenshot(screenshotId);
+        if (screenshot?.sessionId !== sessionId) {
+          return { ok: false, error: { type: "screenshot-missing" } };
+        }
+        const illustrated = (await store.bugs(sessionId)).filter(({ screenshotIds }) =>
+          screenshotIds.includes(screenshotId),
+        );
+        await pipeline.write(sessionId, {
+          bugs: illustrated.map((bug) => ({
+            ...bug,
+            screenshotIds: bug.screenshotIds.filter((id) => id !== screenshotId),
+          })),
+          deleted: { screenshots: [screenshotId] },
+        });
+        return { ok: true };
+      }),
 
     async resumeCaptures(session) {
       for (const { id } of await pendingBugs(session.id)) {

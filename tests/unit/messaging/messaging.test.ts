@@ -38,6 +38,13 @@ function setup() {
     markBug: vi.fn<RequestHandlers["markBug"]>(() => Promise.resolve({ ok: true })),
     takeScreenshot: vi.fn<RequestHandlers["takeScreenshot"]>(() => Promise.resolve({ ok: true })),
     saveBug: vi.fn<RequestHandlers["saveBug"]>(() => Promise.resolve({ ok: true })),
+    deleteBug: vi.fn<RequestHandlers["deleteBug"]>(() => Promise.resolve({ ok: true })),
+    correctStep: vi.fn<RequestHandlers["correctStep"]>(() => Promise.resolve({ ok: true })),
+    deleteStep: vi.fn<RequestHandlers["deleteStep"]>(() => Promise.resolve({ ok: true })),
+    deleteScreenshot: vi.fn<RequestHandlers["deleteScreenshot"]>(() =>
+      Promise.resolve({ ok: true }),
+    ),
+    deleteSession: vi.fn<RequestHandlers["deleteSession"]>(() => Promise.resolve({ ok: true })),
   };
   serveRequests(runtime, handlers);
   return { runtime, handlers, client: createSessionClient(runtime) };
@@ -62,6 +69,22 @@ describe("commands", () => {
     expect(handlers.reconnect).toHaveBeenCalledWith(8);
     expect(handlers.stop).toHaveBeenCalledOnce();
     expect(handlers.sync).toHaveBeenCalledOnce();
+  });
+
+  it("reach the matching handler when reviewing", async () => {
+    const { client, handlers } = setup();
+    const sessionId = "a";
+    const correction = { label: "Coupon" };
+    await client.send({ type: "delete-bug", sessionId, bugId: "b" });
+    await client.send({ type: "correct-step", sessionId, stepId: "c", correction });
+    await client.send({ type: "delete-step", sessionId, stepId: "d" });
+    await client.send({ type: "delete-screenshot", sessionId, screenshotId: "e" });
+    await client.send({ type: "delete-session", sessionId });
+    expect(handlers.deleteBug).toHaveBeenCalledWith("a", "b");
+    expect(handlers.correctStep).toHaveBeenCalledWith("a", "c", correction);
+    expect(handlers.deleteStep).toHaveBeenCalledWith("a", "d");
+    expect(handlers.deleteScreenshot).toHaveBeenCalledWith("a", "e");
+    expect(handlers.deleteSession).toHaveBeenCalledWith("a");
   });
 
   it("return the error of the session", async () => {

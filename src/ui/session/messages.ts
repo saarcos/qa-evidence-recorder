@@ -8,6 +8,12 @@ export function errorMessage(error: CommandError): string {
       return "A session is already being recorded. Stop it before starting another one.";
     case "session-missing":
       return "This session no longer exists.";
+    case "session-in-progress":
+      return "Stop the session before changing or deleting its evidence.";
+    case "step-missing":
+      return "This step no longer exists.";
+    case "screenshot-missing":
+      return "This screenshot no longer exists.";
     case "bug-missing":
       return "This bug no longer exists.";
     case "not-recording":

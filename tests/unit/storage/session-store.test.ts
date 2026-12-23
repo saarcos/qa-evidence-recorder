@@ -36,10 +36,7 @@ describe("reading evidence", () => {
   it("lists the most recent session first", async () => {
     await store.save({ session: session("old", { startedAt: 1 }) });
     await store.save({ session: session("new", { startedAt: 2 }) });
-    expect((await store.sessions()).map(({ id }) => id)).toEqual([
-      "new",
-      "old",
-    ]);
+    expect((await store.sessions()).map(({ id }) => id)).toEqual(["new", "old"]);
     expect(await store.session("missing")).toBeNull();
   });
 
@@ -50,9 +47,7 @@ describe("reading evidence", () => {
     });
     const [saved] = await store.screenshots("a");
     expect(await saved?.image.text()).toBe("image");
-    expect((await store.bugs("a")).map(({ markedAt }) => markedAt)).toEqual([
-      1, 2,
-    ]);
+    expect((await store.bugs("a")).map(({ markedAt }) => markedAt)).toEqual([1, 2]);
   });
 
   it("finds the last number used by events and requests", async () => {
@@ -64,6 +59,21 @@ describe("reading evidence", () => {
     await store.save({ events: [consoleEvent("b", 90)] });
     expect(await store.lastSeq("a")).toBe(7);
   });
+});
+
+it("deletes evidence in the same operation that saves", async () => {
+  await store.save({
+    events: [stepEvent("a", 1), stepEvent("a", 2)],
+    bugs: [bug("a", 1), bug("a", 2)],
+    screenshots: [screenshot("a", 1)],
+  });
+  await store.save({
+    events: [stepEvent("a", 3)],
+    deleted: { events: ["a-event-1"], bugs: ["a-bug-1"], screenshots: ["a-screenshot-1"] },
+  });
+  expect(seqs(await store.events("a"))).toEqual([2, 3]);
+  expect((await store.bugs("a")).map(({ id }) => id)).toEqual(["a-bug-2"]);
+  expect(await store.screenshots("a")).toEqual([]);
 });
 
 describe("counters", () => {
@@ -133,16 +143,12 @@ describe("network entries", () => {
     await store.save({
       networkEntries: [networkEntry("a", 1, { state: "finished" })],
     });
-    expect((await store.networkEntries("a")).map(({ state }) => state)).toEqual(
-      ["finished"],
-    );
+    expect((await store.networkEntries("a")).map(({ state }) => state)).toEqual(["finished"]);
   });
 
   it("finds the last redirect of a request", async () => {
     await store.save({
-      networkEntries: [0, 1, 2].map((hop) =>
-        networkEntry("a", hop + 1, { requestId: "r", hop }),
-      ),
+      networkEntries: [0, 1, 2].map((hop) => networkEntry("a", hop + 1, { requestId: "r", hop })),
     });
     expect((await store.latestNetworkEntry("a", "r"))?.hop).toBe(2);
     expect(await store.latestNetworkEntry("b", "r")).toBeNull();
@@ -152,8 +158,7 @@ describe("network entries", () => {
 describe("failed writes", () => {
   it("rejects and keeps nothing when a record cannot be stored", async () => {
     const broken = consoleEvent("a", 2);
-    (broken.value as ConsoleEvent).text = (() =>
-      "not cloneable") as unknown as string;
+    (broken.value as ConsoleEvent).text = (() => "not cloneable") as unknown as string;
     await expect(
       store.save({
         session: session("a"),
@@ -168,9 +173,7 @@ describe("failed writes", () => {
     await store.save({ events: [consoleEvent("a", 1)] });
     const repeated = consoleEvent("a", 1);
     repeated.value.id = "another";
-    await expect(
-      store.save({ events: [consoleEvent("a", 2), repeated] }),
-    ).rejects.toMatchObject({
+    await expect(store.save({ events: [consoleEvent("a", 2), repeated] })).rejects.toMatchObject({
       name: "ConstraintError",
     });
     expect(seqs(await store.events("a"))).toEqual([1]);

@@ -1,15 +1,12 @@
 import type { Bug } from "@/core/model/bug";
+import { clockTime } from "../clock-time";
 
-export const markedTime = ({ markedAt }: Pick<Bug, "markedAt">) =>
-  new Date(markedAt).toLocaleTimeString("en", {
-    hour: "numeric",
-    minute: "2-digit",
-    second: "2-digit",
-  });
+export const markedTime = ({ markedAt }: Pick<Bug, "markedAt">) => clockTime(markedAt);
 
-export function captureNote({ capture, dialogMessage }: Bug): string | null {
+export function captureNote({ capture, dialogMessage, screenshotIds }: Bug): string | null {
   switch (capture) {
     case "taken":
+      if (screenshotIds.length === 0) return "Its screenshot was deleted.";
       return dialogMessage === undefined
         ? null
         : "The screenshot was taken after the message was closed.";

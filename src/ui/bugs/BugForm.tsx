@@ -8,6 +8,7 @@ import {
   type Screenshot,
   type Severity,
 } from "@/core/model/bug";
+import { ConfirmDelete } from "../components/ConfirmDelete";
 import { ScreenshotPreview } from "./ScreenshotPreview";
 import { captureNote, markedTime } from "./bug-text";
 
@@ -18,6 +19,8 @@ interface BugFormProps {
   busy: boolean;
   screenshot: (screenshotId: string) => Promise<Screenshot | null>;
   onSave: (details: BugDetails) => void;
+  onDelete: () => void;
+  onCancel?: () => void;
 }
 
 const DETAILS = [
@@ -34,8 +37,17 @@ const SEVERITY_LABELS: Record<Severity, string> = {
   critical: "Critical",
 };
 
-export function BugForm({ bug, number, hidden, busy, screenshot, onSave }: BugFormProps) {
-  const [draft, setDraft] = useState<BugDetails>({ title: bug.title, severity: bug.severity });
+export function BugForm({
+  bug,
+  number,
+  hidden,
+  busy,
+  screenshot,
+  onSave,
+  onDelete,
+  onCancel,
+}: BugFormProps) {
+  const [draft, setDraft] = useState<BugDetails>(bug);
   const [screenshotId] = bug.screenshotIds;
   const note = captureNote(bug);
   const change = (changes: Partial<BugDetails>) => {
@@ -61,7 +73,11 @@ export function BugForm({ bug, number, hidden, busy, screenshot, onSave }: BugFo
         <strong>Bug {number}</strong>, marked at {markedTime(bug)}
       </p>
       {screenshotId !== undefined && (
-        <ScreenshotPreview screenshotId={screenshotId} load={screenshot} />
+        <ScreenshotPreview
+          screenshotId={screenshotId}
+          load={screenshot}
+          description="Page when the bug was marked"
+        />
       )}
       {note !== null && <p className="hint">{note}</p>}
       {bug.dialogMessage !== undefined && (
@@ -114,9 +130,22 @@ export function BugForm({ bug, number, hidden, busy, screenshot, onSave }: BugFo
           ))}
         </div>
       </details>
-      <button type="submit" disabled={busy}>
-        Save bug
-      </button>
+      <div className="actions">
+        <button type="submit" disabled={busy}>
+          Save bug
+        </button>
+        {onCancel && (
+          <button type="button" className="secondary" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+      </div>
+      <ConfirmDelete
+        subject={`bug ${String(number)}`}
+        consequence="The bug and its screenshot will be deleted."
+        busy={busy}
+        onConfirm={onDelete}
+      />
     </form>
   );
 }

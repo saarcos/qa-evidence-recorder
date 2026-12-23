@@ -1,16 +1,18 @@
 import { useState } from "react";
 import type { Bug, BugDetails, Screenshot } from "@/core/model/bug";
 import { BugForm } from "./BugForm";
-import { captureNote, markedTime } from "./bug-text";
+import { BugList } from "../review/BugList";
+import { markedTime } from "./bug-text";
 
 interface BugsPanelProps {
   bugs: Bug[];
   busy: boolean;
   screenshot: (screenshotId: string) => Promise<Screenshot | null>;
-  onSave: (bug: Bug, details: BugDetails) => void;
+  onSave: (bug: Bug, details: BugDetails) => Promise<boolean>;
+  onDelete: (bug: Bug) => void;
 }
 
-export function BugsPanel({ bugs, busy, screenshot, onSave }: BugsPanelProps) {
+export function BugsPanel({ bugs, busy, screenshot, onSave, onDelete }: BugsPanelProps) {
   const [chosenId, setChosenId] = useState<string | null>(null);
   const numbered = bugs.map((bug, index) => ({ bug, number: index + 1 }));
   const untitled = numbered.filter(({ bug }) => bug.status === "draft");
@@ -30,7 +32,10 @@ export function BugsPanel({ bugs, busy, screenshot, onSave }: BugsPanelProps) {
           busy={busy}
           screenshot={screenshot}
           onSave={(details) => {
-            onSave(bug, details);
+            void onSave(bug, details);
+          }}
+          onDelete={() => {
+            onDelete(bug);
           }}
         />
       ))}
@@ -59,16 +64,13 @@ export function BugsPanel({ bugs, busy, screenshot, onSave }: BugsPanelProps) {
         </>
       )}
       {saved.length > 0 && (
-        <ul className="entries" aria-label="Saved bugs">
-          {saved.map(({ bug, number }) => (
-            <li key={bug.id}>
-              <span>
-                {number}. {bug.title}
-                {bug.capture !== "taken" && <small> {captureNote(bug)}</small>}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <BugList
+          bugs={saved}
+          busy={busy}
+          screenshot={screenshot}
+          onSave={onSave}
+          onDelete={onDelete}
+        />
       )}
     </section>
   );
