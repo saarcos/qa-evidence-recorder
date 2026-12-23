@@ -1,7 +1,8 @@
 import type { Bug } from "@/core/model/bug";
 import type { Session, SessionStatus } from "@/core/model/session";
 import { recordedUntil, type TapeMarks } from "@/core/report/session-tape";
-import { elapsedTime, shortTime } from "../clock-time";
+import { elapsedTime } from "@/core/report/elapsed-time";
+import { shortTime } from "../clock-time";
 import { Icon, type IconName } from "../components/Icon";
 import { IconButton } from "../components/IconButton";
 import { EventTape } from "./EventTape";

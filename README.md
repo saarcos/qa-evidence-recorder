@@ -35,13 +35,24 @@ The exported file looks like this:
 
 ```
 qa-session-2026-12-22-2229/
-├── session.json        environment, app version, steps and bugs
+├── report.md           summary, environment, bugs and timeline
+├── session.json        the same data, for other tools
 ├── console.json        full console log
 ├── network.har         HAR 1.2, opens in Chrome DevTools
 ├── bugs/
 │   └── 01-payment-fails-with-saved-card/
+│       ├── console.txt     messages around the bug
 │       └── screenshot.png
 └── screenshots/        screenshots not tied to a bug
+```
+
+Start with `report.md`. Each bug comes with what happened around it:
+
+```
+00:38  STEP     Click button "Pay now"
+00:39  NETWORK  POST /api/orders -> 500 (412 ms)
+00:39  CONSOLE  Uncaught (in promise) TypeError: Cannot read properties of undefined (reading 'id')
+00:41  BUG 01   Payment fails with saved card
 ```
 
 ## Try it
@@ -74,7 +85,7 @@ While recording, Chrome shows a bar saying that the extension is debugging the b
 
 ```
 src/
-├── core/          pure logic: session states, redaction, HAR
+├── core/          pure logic: session states, redaction, HAR, report
 ├── application/   use cases and ports
 ├── platform/      Chrome APIs, DevTools Protocol, IndexedDB
 ├── recorder/      reads the page to describe each step
@@ -112,7 +123,6 @@ WebSocket messages, server-sent events and iframes from other domains are not re
 
 ## Next steps
 
-- A readable report with a timeline of steps, errors and bugs.
 - Ticket templates, and a ready-to-paste prompt for an AI assistant.
 - Running and saving console scripts from the panel.
 - Drawing on screenshots, and video.

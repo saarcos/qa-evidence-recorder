@@ -5,7 +5,7 @@ import { createEventPipeline } from "@/application/event-pipeline";
 import type { DebuggerPort, SecretVault, SettingsStore } from "@/application/ports";
 import { createSessionController } from "@/application/session-controller";
 import type { EventDraft } from "@/core/model/draft";
-import type { Settings } from "@/core/model/settings";
+import { DEFAULT_BUG_WINDOW, type Settings } from "@/core/model/settings";
 import type { RecoverableToken } from "@/core/redaction/markers";
 import { createDatabaseConnection } from "@/platform/storage/database";
 import { createSessionStore } from "@/platform/storage/session-store";
@@ -26,7 +26,13 @@ function memoryVault(): SecretVault {
 }
 
 export function memorySettings(saved: Partial<Settings> = {}): SettingsStore {
-  let current: Settings = { buildRules: [], manualBuilds: {}, redactionKeys: [], ...saved };
+  let current: Settings = {
+    bugWindow: DEFAULT_BUG_WINDOW,
+    buildRules: [],
+    manualBuilds: {},
+    redactionKeys: [],
+    ...saved,
+  };
   return {
     read: () => Promise.resolve(current),
     save: (changes) => {

@@ -7,7 +7,7 @@ export type SettingsArea = Pick<Browser.storage.StorageArea, "get" | "set">;
 export function createSettingsStore(area: SettingsArea): SettingsStore {
   return {
     read: async () =>
-      parseSettings(await area.get(["buildRules", "manualBuilds", "redactionKeys"])),
+      parseSettings(await area.get(["bugWindow", "buildRules", "manualBuilds", "redactionKeys"])),
     save: (changes) => area.set({ ...changes }),
   };
 }

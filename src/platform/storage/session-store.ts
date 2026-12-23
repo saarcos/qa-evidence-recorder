@@ -1,14 +1,12 @@
 import type { DeletedEvidence, SessionStore, TesterAction } from "@/application/ports";
 import type { SessionEvent } from "@/core/model/events";
-import type { NetworkEntry } from "@/core/model/network";
+import { FIRST_ERROR_STATUS, type NetworkEntry } from "@/core/model/network";
 import type { Redacted } from "@/core/redaction/redact";
 import type { DatabaseConnection } from "./database";
 import type { EvidenceSchema } from "./migrations";
 
 const EVIDENCE_STORES = ["events", "networkEntries", "bugs", "screenshots"] as const;
 const ALL_STORES = ["sessions", ...EVIDENCE_STORES] as const;
-
-const FIRST_ERROR_STATUS = 400;
 
 const inSession = (sessionId: string, after = -Infinity) =>
   IDBKeyRange.bound([sessionId, after], [sessionId, Infinity], true);

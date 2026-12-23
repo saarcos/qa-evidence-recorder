@@ -4,6 +4,18 @@ const MAX_SLUG_LENGTH = 40;
 
 const twoDigits = (value: number) => String(value).padStart(2, "0");
 
+export const bugNumber = (index: number) => twoDigits(index + 1);
+
+export function localDate(at: number): string {
+  const date = new Date(at);
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(twoDigits).join("-");
+}
+
+export function localTime(at: number): string {
+  const date = new Date(at);
+  return [date.getHours(), date.getMinutes(), date.getSeconds()].map(twoDigits).join(":");
+}
+
 const slug = (text: string) =>
   text
     .normalize("NFD")
@@ -15,10 +27,8 @@ const slug = (text: string) =>
     .replace(/-$/, "");
 
 export const bugFolder = ({ title }: Pick<Bug, "title">, index: number) =>
-  `${twoDigits(index + 1)}-${slug(title) || "untitled"}`;
+  `${bugNumber(index)}-${slug(title) || "untitled"}`;
 
 export function screenshotFile({ takenAt }: Pick<Screenshot, "takenAt">, index: number): string {
-  const date = new Date(takenAt);
-  const time = [date.getHours(), date.getMinutes(), date.getSeconds()].map(twoDigits).join("");
-  return `${twoDigits(index + 1)}-${time}.png`;
+  return `${twoDigits(index + 1)}-${localTime(takenAt).replaceAll(":", "")}.png`;
 }
