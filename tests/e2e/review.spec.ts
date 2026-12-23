@@ -1,7 +1,10 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
+import type { browser } from "wxt/browser";
 import { expect, test, type Recorder } from "./session-fixture.ts";
+
+declare const chrome: typeof browser;
 
 const button = (panel: Page, name: string | RegExp) =>
   panel.getByRole("button", { name, exact: true });
@@ -112,4 +115,29 @@ test("opens and deletes an earlier session", async ({ panel, recorder, shop }) =
   await panel.getByText("Steps (1)").click();
   await expect(steps).toContainText("/checkout");
   expect(await recorder.sessions()).toHaveLength(1);
+});
+
+test("shows why a change failed next to the part being edited", async ({
+  panel,
+  recorder,
+  shop,
+}) => {
+  await panel.setViewportSize({ width: 380, height: 500 });
+  const page = await startRecording(panel, recorder, `${shop.shopUrl}/checkout`);
+  await page.getByRole("button", { name: "Pay now" }).click();
+  await expect(panel.getByRole("listitem")).toHaveCount(2);
+  await panel.bringToFront();
+  await button(panel, "Stop").click();
+  await panel.getByText("Steps (2)").click();
+  await button(panel, "Edit step 2").click();
+  await panel.evaluate(() => {
+    const answer = { ok: false, error: { type: "invalid-message" } };
+    Object.assign(chrome.runtime, { sendMessage: () => Promise.resolve(answer) });
+  });
+  await panel.evaluate(() => {
+    scrollTo(0, document.body.scrollHeight);
+  });
+  await button(panel, "Save step").click();
+  await expect(panel.getByRole("alert")).toContainText("Reload it from chrome://extensions");
+  await expect(panel.getByRole("alert")).toBeInViewport({ ratio: 1 });
 });

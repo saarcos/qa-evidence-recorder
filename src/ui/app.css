@@ -115,6 +115,13 @@ button:focus-visible {
   overflow-wrap: anywhere;
 }
 
+main > .error {
+  position: sticky;
+  top: 8px;
+  z-index: 1;
+  background: var(--surface);
+}
+
 .export {
   margin-top: 24px;
   padding-top: 24px;
