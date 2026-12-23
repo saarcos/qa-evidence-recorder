@@ -27,6 +27,10 @@ test("marks a bug, describes it and exports its screenshot", async ({
 }) => {
   const { page, sessionId } = await startRecording(panel, recorder, `${shop.shopUrl}/checkout`);
   const size = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  await page.getByRole("button", { name: "Pay now" }).click();
+  await expect
+    .poll(async () => (await recorder.events(sessionId)).map((event) => JSON.stringify(event)))
+    .toContainEqual(expect.stringContaining("TypeError"));
   await panel.bringToFront();
   await button(panel, "Mark bug").click();
   await expect(preview(panel)).toBeVisible();
@@ -51,6 +55,14 @@ test("marks a bug, describes it and exports its screenshot", async ({
   await button(panel, "Export").click();
   await expect(panel.getByRole("note")).toContainText("Screenshots are exported exactly");
 
+  await button(panel, "Back").click();
+  await button(panel, "Settings").click();
+  await panel.getByLabel("Seconds before").fill("60");
+  await button(panel, "Save seconds").click();
+  await expect(button(panel, "Save seconds")).toBeDisabled();
+  await button(panel, "Back").click();
+  await button(panel, "Export").click();
+
   const downloading = panel.waitForEvent("download");
   await button(panel, "Export .zip").click();
   const files = unzipSync(await readFile(await (await downloading).path()));
@@ -58,6 +70,14 @@ test("marks a bug, describes it and exports its screenshot", async ({
     Object.entries(files).find(([path]) => path.endsWith(ending))?.[1] ?? new Uint8Array();
   const png = contentOf("/bugs/01-payment-fails/screenshot.png");
   expect(strFromU8(png.slice(1, 4))).toBe("PNG");
+  const report = strFromU8(contentOf("/report.md"));
+  expect(report).toContain("(60 s before to 5 s after)");
+  expect(report).toContain("](bugs/01-payment-fails/screenshot.png)");
+  expect(report).toContain('STEP     Click button "Pay now"');
+  expect(report).toMatch(/NETWORK {2}POST \/api\/orders -> 500 \(\d+ ms\)/);
+  expect(report).toMatch(/BUG 01 {3}Payment fails/);
+  expect(report.split("## Timeline")[1]).not.toContain("Failed to load resource");
+  expect(strFromU8(contentOf("/bugs/01-payment-fails/console.txt"))).toContain("TypeError");
   expect(JSON.parse(strFromU8(contentOf("session.json")))).toMatchObject({
     bugs: [{ title: "Payment fails", severity: "high", actual: "Nothing happens" }],
     screenshots: [

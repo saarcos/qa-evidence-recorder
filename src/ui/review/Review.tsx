@@ -2,9 +2,9 @@ import { useState } from "react";
 import type { TesterAction } from "@/application/ports";
 import type { Screenshot } from "@/core/model/bug";
 import { actionTexts } from "@/core/report/action-text";
+import { elapsedTime } from "@/core/report/elapsed-time";
 import type { BugActions, NumberedBug } from "../bugs/bug-actions";
 import { BugItem } from "../bugs/BugItem";
-import { elapsedTime } from "../clock-time";
 import { ScreenshotItem, type ScreenshotActions } from "./ScreenshotItem";
 import { StepItem, type StepActions } from "./StepItem";
 

@@ -90,7 +90,12 @@ describe("exporting a stopped session", () => {
   it("puts the files in a folder named after the session", async () => {
     const { fileName, files, paths } = await exported("redacted");
     expect(fileName).toMatch(/^qa-session-\d{4}-\d{2}-\d{2}-\d{4}\.zip$/);
-    expect(Object.keys(files).sort()).toEqual(["console.json", "network.har", "session.json"]);
+    expect(Object.keys(files).sort()).toEqual([
+      "console.json",
+      "network.har",
+      "report.md",
+      "session.json",
+    ]);
     const folder = fileName.replace(".zip", "/");
     expect(paths.every((path) => path.startsWith(folder))).toBe(true);
     expect(JSON.parse(files["session.json"] ?? "")).toMatchObject({
@@ -105,6 +110,12 @@ describe("exporting a stopped session", () => {
         stack: "at a",
       },
     ]);
+  });
+
+  it("explains the session in the report", async () => {
+    const { files } = await exported("real-tokens");
+    expect(files["report.md"]).toContain("CONSOLE  login token=[REDACTED:");
+    expect(files["report.md"]).toContain("[network.UNREDACTED.har](network.UNREDACTED.har)");
   });
 
   it("has no secret in any file by default", async () => {

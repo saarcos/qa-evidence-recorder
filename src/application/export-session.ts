@@ -13,7 +13,8 @@ import {
   type RedactionResult,
 } from "@/core/redaction/redact";
 import { restorableTokens, restoreNetworkEntry } from "@/core/redaction/restore";
-import { bugFolder, screenshotFile } from "@/core/report/file-names";
+import { bugFolder, localDate, localTime, screenshotFile } from "@/core/report/file-names";
+import { bugConsole, sessionReport } from "@/core/report/report";
 import type { SecretVault, SessionStore, SettingsStore } from "./ports";
 
 export type HarContent = "redacted" | "real-tokens";
@@ -47,13 +48,8 @@ interface ExporterDependencies {
 
 const NO_TOKENS: ReadonlyMap<string, string> = new Map();
 
-const twoDigits = (value: number) => String(value).padStart(2, "0");
-
-function folderName(startedAt: number): string {
-  const date = new Date(startedAt);
-  const day = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(twoDigits).join("-");
-  return `qa-session-${day}-${twoDigits(date.getHours())}${twoDigits(date.getMinutes())}`;
-}
+const folderName = (startedAt: number) =>
+  `qa-session-${localDate(startedAt)}-${localTime(startedAt).replaceAll(":", "").slice(0, 4)}`;
 
 const jsonFile = (value: unknown) => strToU8(`${JSON.stringify(value, null, 2)}\n`);
 
@@ -122,16 +118,23 @@ export function createSessionExporter({
     },
 
     async exportSession({ sessionId, har }) {
-      const [session, events, entries, bugs, screenshots, storedTokens, { redactionKeys }] =
-        await Promise.all([
-          store.session(sessionId),
-          store.events(sessionId),
-          store.networkEntries(sessionId),
-          store.bugs(sessionId),
-          store.screenshots(sessionId),
-          vault.tokens(sessionId),
-          settings.read(),
-        ]);
+      const [
+        session,
+        events,
+        entries,
+        bugs,
+        screenshots,
+        storedTokens,
+        { redactionKeys, bugWindow },
+      ] = await Promise.all([
+        store.session(sessionId),
+        store.events(sessionId),
+        store.networkEntries(sessionId),
+        store.bugs(sessionId),
+        store.screenshots(sessionId),
+        vault.tokens(sessionId),
+        settings.read(),
+      ]);
       if (!session) throw new Error("The session no longer exists");
       if (session.status !== "stopped") throw new Error("Stop the session before exporting it");
 
@@ -161,16 +164,36 @@ export function createSessionExporter({
       );
 
       const harFile = (exported: NetworkEntry[]) => jsonFile(createHar(exported, creator));
-      const network = (): Zippable => {
-        if (har === "redacted") return { "network.har": harFile(cleanEntries) };
+      const networkFile = har === "redacted" ? "network.har" : "network.UNREDACTED.har";
+      const exportedEntries = () => {
+        if (har === "redacted") return cleanEntries;
         const values = restorableTokens(tokens, redactionKeys);
-        const restored = cleanEntries.map((entry) => restoreNetworkEntry(entry, values).entry);
-        return { "network.UNREDACTED.har": harFile(restored) };
+        return cleanEntries.map((entry) => restoreNetworkEntry(entry, values).entry);
       };
+      const consoleTexts = cleanBugs.flatMap((bug, index) => {
+        const text = bugConsole(cleanSession, cleanEvents, bug, bugWindow);
+        const file = `bugs/${bugFolder(bug, index)}/console.txt`;
+        return text === null ? [] : [{ bugId: bug.id, file, text }];
+      });
+      const report = sessionReport({
+        session: cleanSession,
+        events: cleanEvents,
+        entries: cleanEntries,
+        bugs: cleanBugs,
+        images: savedScreenshots.map(({ screenshot: { id, takenAt }, file }) => ({
+          id,
+          takenAt,
+          file,
+        })),
+        consoleFiles: new Map(consoleTexts.map(({ bugId, file }) => [bugId, file])),
+        networkFile,
+        bugWindow,
+      });
 
       const folder = folderName(session.startedAt);
       const content = zipSync({
         [folder]: {
+          "report.md": strToU8(report),
           "session.json": jsonFile({
             session: cleanSession,
             events: cleanEvents,
@@ -183,7 +206,8 @@ export function createSessionExporter({
             })),
           }),
           "console.json": jsonFile(consoleLog(cleanEvents)),
-          ...network(),
+          [networkFile]: harFile(exportedEntries()),
+          ...Object.fromEntries(consoleTexts.map(({ file, text }) => [file, strToU8(text)])),
           ...(await imageFiles(savedScreenshots)),
         },
       });

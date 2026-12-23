@@ -208,7 +208,7 @@ Ejemplo de línea de tiempo en `report.md`:
 00:41  BUG 01   Payment fails with saved card
 ```
 
-La línea de tiempo muestra pasos, scripts, bugs, errores y requests fallidos. Los requests exitosos solo van en el HAR.
+La línea de tiempo muestra pasos, scripts, bugs, errores, requests fallidos, diálogos de la página y huecos de la grabación. Los requests exitosos solo van en el HAR.
 
 ## 4. Arquitectura
 
@@ -1044,6 +1044,8 @@ El recorder se prueba en Chromium y no con un DOM simulado: así no hace falta o
 
 #### T-15: Línea de tiempo y reporte
 
+**Estado:** hecho el 2026-12-23
+
 **Depende de:** T-10, T-12, T-14
 
 **Qué se construye.** Línea de tiempo, resumen, agrupación de consola y `report.md`.
@@ -1054,17 +1056,22 @@ El recorder se prueba en Chromium y no con un DOM simulado: así no hace falta o
 - `src/core/report/summary.ts`
 - `src/core/report/console-groups.ts`
 - `src/core/report/report.ts`
+- `src/core/report/markdown.ts`
+- `src/core/report/elapsed-time.ts`
+- `src/application/export-session.ts`
+- `src/core/model/settings.ts`
+- `src/ui/settings/BugWindowFields.tsx`
 - `tests/unit/report/`
 
 **Resultado final.** El zip se entiende abriendo solo `report.md`.
 
 **Criterios de aceptación**
 
-- [ ] Los eventos salen ordenados por `at` y `seq`.
-- [ ] Los `gap` aparecen en la línea de tiempo.
-- [ ] La ventana de cada bug va de 30 s antes a 5 s después y es configurable.
-- [ ] El texto capturado no rompe el Markdown.
-- [ ] El reporte avisa si la página usó WebSocket o Server-Sent Events.
+- [x] Los eventos salen ordenados por `at` y `seq`.
+- [x] Los `gap` aparecen en la línea de tiempo.
+- [x] La ventana de cada bug va de 30 s antes a 5 s después y es configurable.
+- [x] El texto capturado no rompe el Markdown.
+- [x] El reporte avisa si la página usó WebSocket o Server-Sent Events.
 
 ### Fase 3: plantillas, prompt y scripts
 
@@ -1306,6 +1313,13 @@ No se empiezan sin aprobación de Sebastián. Se detallan cuando toque.
 - **Corrección de un paso:** se cambian el nombre y el valor, y la frase se vuelve a generar. Elegida por Sebastián el 2026-12-22 frente a reescribir la frase, porque el dato corregido reemplaza al original en todos los archivos. Un valor `[hidden]` no se edita, y la navegación solo se borra.
 - **Cuándo se revisa:** pasos, capturas y sesiones solo con la sesión detenida. Un bug se puede editar o borrar también mientras se graba.
 - **Borrado:** es definitivo y pide confirmación. Un bug se borra con su captura en una sola transacción. Borrar un paso no borra el request que provocó, y la pantalla lo avisa.
+- **Bugs en el reporte:** cada uno lleva su tramo de la línea de tiempo, y la completa va al final. Elegida por Sebastián el 2026-12-23 frente a una sola línea de tiempo, para poder pegar la sección de un bug en un ticket.
+- **Ventana de un bug:** se configura en ajustes, hasta 600 s por lado, y se aplica al exportar. Así también sirve para sesiones anteriores.
+- **`console.txt`:** se genera en T-15, con los mensajes de todos los niveles dentro de la ventana. Si no hay ninguno, el archivo no se crea y el reporte lo dice.
+- **Hora de un request fallido:** la del momento en que falló, no la del envío, para que se lea antes del error que provoca.
+- **"Failed to load resource":** se omite en la línea de tiempo si ya aparece ese request fallido. Sigue en los errores de consola, en `console.txt` y en `console.json`.
+- **Errores repetidos:** en la línea de tiempo solo se juntan los seguidos, para no ocultar que un error volvió después de otro paso.
+- **Texto en `report.md`:** lo que viene de la página va siempre como código, y lo que escribe el tester se escapa.
 - **Datos que el HAR no tiene:** la versión de HTTP sale como `unknown` y los tamaños transferidos como `-1`, porque no se registran.
 
 ### 9.2 Pendientes de Sebastián

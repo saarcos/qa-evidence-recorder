@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseSettings } from "@/core/model/settings";
+import { DEFAULT_BUG_WINDOW, parseSettings } from "@/core/model/settings";
 import { detectedBuild, endpointBuild, manualBuild } from "@/core/normalize/build";
 import { browserLabel, operatingSystemLabel } from "@/core/normalize/environment";
 import { createOwnTrafficFilter, OWN_SCRIPT_URL } from "@/platform/cdp/own-traffic";
@@ -55,7 +55,12 @@ describe("the environment", () => {
 
 describe("stored settings", () => {
   it("start empty", () => {
-    expect(parseSettings({})).toEqual({ buildRules: [], manualBuilds: {}, redactionKeys: [] });
+    expect(parseSettings({})).toEqual({
+      bugWindow: DEFAULT_BUG_WINDOW,
+      buildRules: [],
+      manualBuilds: {},
+      redactionKeys: [],
+    });
   });
 
   it("drop what does not have the expected shape", () => {
@@ -69,11 +74,13 @@ describe("stored settings", () => {
       ],
       manualBuilds: { "a.test": "1", "b.test": 2 },
       redactionKeys: ["cedula", 7],
+      bugWindow: { beforeSeconds: 60, afterSeconds: -1 },
     });
     expect(parsed).toEqual({
       buildRules: [valid],
       manualBuilds: { "a.test": "1" },
       redactionKeys: ["cedula"],
+      bugWindow: { beforeSeconds: 60, afterSeconds: 5 },
     });
   });
 });

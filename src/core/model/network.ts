@@ -1,3 +1,5 @@
+export const FIRST_ERROR_STATUS = 400;
+
 export interface Header {
   name: string;
   value: string;
@@ -48,3 +50,6 @@ export interface NetworkEntry {
   timing?: NetworkTiming;
   error?: string;
 }
+
+export const isFailedRequest = ({ state, response }: NetworkEntry) =>
+  state === "failed" || (response !== undefined && response.status >= FIRST_ERROR_STATUS);
