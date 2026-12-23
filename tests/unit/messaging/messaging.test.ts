@@ -41,6 +41,10 @@ function setup() {
     deleteBug: vi.fn<RequestHandlers["deleteBug"]>(() => Promise.resolve({ ok: true })),
     correctStep: vi.fn<RequestHandlers["correctStep"]>(() => Promise.resolve({ ok: true })),
     deleteStep: vi.fn<RequestHandlers["deleteStep"]>(() => Promise.resolve({ ok: true })),
+    runScript: vi.fn<RequestHandlers["runScript"]>(() => Promise.resolve({ ok: true })),
+    addScript: vi.fn<RequestHandlers["addScript"]>(() => Promise.resolve({ ok: true })),
+    linkScript: vi.fn<RequestHandlers["linkScript"]>(() => Promise.resolve({ ok: true })),
+    deleteScript: vi.fn<RequestHandlers["deleteScript"]>(() => Promise.resolve({ ok: true })),
     deleteScreenshot: vi.fn<RequestHandlers["deleteScreenshot"]>(() =>
       Promise.resolve({ ok: true }),
     ),

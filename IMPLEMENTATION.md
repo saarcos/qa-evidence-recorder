@@ -163,7 +163,7 @@ Las instrucciones del prompt piden no inventar datos, marcar lo que falte y trat
 
 Guarda los scripts usados durante la prueba para que viajen con el ticket. Hay dos formas de registrarlos:
 
-1. **Ejecutar desde el panel.** Un editor con botón **Run** corre el script en la página con `Runtime.evaluate` (`replMode`, `awaitPromise`, `returnByValue`). Se guarda el código, la hora, la URL, la duración y el resultado o el error.
+1. **Ejecutar desde el panel.** Un editor con botón **Run** corre el script en la página con `Runtime.evaluate` (`replMode`, `awaitPromise`). El resultado se convierte a texto en una segunda llamada, para no ejecutar el script dos veces si no se puede serializar. Se guarda el código, la hora, la URL, la duración y el resultado o el error.
 2. **Pegar a mano.** Para scripts que se corrieron en DevTools. Se guarda el código, un resultado opcional y la marca `Added manually`. La hora la confirma el tester.
 
 - Solo se ejecuta lo que el tester escribe y confirma con **Run**. Nunca se corre nada automáticamente ni al importar datos.
@@ -172,6 +172,7 @@ Guarda los scripts usados durante la prueba para que viajen con el ticket. Hay d
 - Los resultados que no se pueden serializar se guardan como descripción de texto.
 - Los scripts usados se pueden guardar con nombre para reutilizarlos.
 - Cada bug incluye por defecto los scripts corridos antes de marcarlo. El tester puede quitar los que no apliquen.
+- En el ticket y en el prompt aparecen en orden entre los pasos, y con su código y resultado en su sección.
 - La línea de tiempo los muestra, porque un script puede cambiar el estado de la página y **causar** el error. Si hubo scripts antes del bug, el ticket lo indica.
 - La censura también se aplica al código y al resultado.
 
@@ -514,7 +515,7 @@ El README y la pantalla de exportación los advierten:
 
 - No detecta datos personales como nombres o correos.
 - No detecta un secreto enviado con una clave desconocida.
-- No detecta un token opaco que la página imprime en la consola sin nombre, salvo que sea un JWT o vaya tras `Bearer`.
+- No detecta un token opaco que la página imprime en la consola, o que un script devuelve, sin nombre, salvo que sea un JWT o vaya tras `Bearer`.
 - No cubre las capturas.
 - Un archivo subido en un formulario se guarda como parte del cuerpo si el envío no pasa de 1 MB. Su contenido solo pasa por las reglas de texto libre.
 
@@ -550,6 +551,8 @@ Pruebas con extensiones mínimas en Chrome for Testing 159 sobre Linux. F12 tamb
 | Avisos por el binding en `pagehide` | No llegan. En `beforeunload` sí |
 | Iframes de otro dominio | `Target.setAutoAttach` con el filtro `iframe` avisa de los que ya existen y de los nuevos |
 | `Page.navigatedWithinDocument` | Llega también para los iframes del mismo sitio y no dice cuál es el marco principal. Hay que compararlo con `Page.getFrameTree` |
+| Script en bucle infinito con `timeout` de 10 s | `Runtime.evaluate` falla con `Internal error`, sin decir que fue por tiempo. Se reconoce por la duración |
+| Script que recarga la página y espera | Falla con `Inspected target navigated or closed` |
 | `returnByValue` con `window` | Falla. Necesita descripción de texto como alternativa |
 | Tamaño de la ventana al conectar | La barra de aviso lo reduce unos 150 ms después de conectar, no al instante. Se espera a que deje de cambiar, con un límite de 1 s |
 | `fetch` desde un mundo aislado | Aparece en `Network`, y sus fallos en `Log`. Se reconoce por el `sourceURL` del script y se descarta |
@@ -1163,6 +1166,8 @@ El recorder se prueba en Chromium y no con un DOM simulado: así no hace falta o
 
 #### T-18: Scripts de consola
 
+**Estado:** hecho el 2026-12-23
+
 **Depende de:** T-15
 
 **Qué se construye.** Editor con **Run**, registro manual, scripts guardados y asociación con bugs.
@@ -1173,18 +1178,19 @@ El recorder se prueba en Chromium y no con un DOM simulado: así no hace falta o
 - `src/platform/cdp/evaluate.ts`
 - `src/ui/scripts/ScriptEditor.tsx`
 - `src/ui/scripts/ManualScriptForm.tsx`
+- `src/ui/bugs/BugScripts.tsx`
 - `tests/unit/application/run-script.test.ts`
 
 **Resultado final.** Los scripts usados viajan con el ticket y aparecen en la línea de tiempo.
 
 **Criterios de aceptación**
 
-- [ ] Un script con `await` guarda su resultado.
-- [ ] Un bucle infinito se corta a los 10 s.
-- [ ] Un `await` que nunca termina deja de esperarse a los 10 s y lo advierte.
-- [ ] Un resultado no serializable se guarda como texto.
-- [ ] Uno pegado a mano aparece como `Added manually`.
-- [ ] El código y el resultado pasan por la censura.
+- [x] Un script con `await` guarda su resultado.
+- [x] Un bucle infinito se corta a los 10 s.
+- [x] Un `await` que nunca termina deja de esperarse a los 10 s y lo advierte.
+- [x] Un resultado no serializable se guarda como texto.
+- [x] Uno pegado a mano aparece como `Added manually`.
+- [x] El código y el resultado pasan por la censura.
 
 ### Fase 4: calidad y publicación
 
@@ -1368,7 +1374,12 @@ No se empiezan sin aprobación de Sebastián. Se detallan cuando toque.
 - **Pasos en el ticket:** los últimos 15 antes del bug, elegido por Sebastián el 2026-12-23 frente a todos desde el inicio o desde el bug anterior. El ticket dice cuántos anteriores hay en `report.md` y avisa si falta parte de la grabación entre ellos.
 - **Plantilla de una exportación:** se elige en la pantalla de exportación, vale para todos los bugs y se propone la última usada. Siempre queda al menos una plantilla.
 - **Variable desconocida:** se deja como está en el ticket y avisan el editor y la pantalla de exportación.
-- **Sección de scripts vacía:** desaparece con su título. Hasta T-18 ocurre siempre.
+- **Sección de scripts vacía:** desaparece con su título.
+- **Scripts en los pasos:** salen en orden entre los pasos del ticket y del prompt, además de su sección. Elegido por Sebastián el 2026-12-23, porque un script pudo causar el bug y sin él los pasos no lo reproducen. Cuentan dentro del límite de 15 pasos.
+- **Scripts de un bug:** los corridos antes de marcarlo, también los que se pegan después con una hora anterior. Quitar uno en el formulario del bug se guarda al instante.
+- **Script en curso:** no bloquea el panel. Se puede marcar un bug o detener la sesión mientras corre.
+- **Resultado de un script:** hasta 500 caracteres en el ticket y en el prompt, y hasta 100 KB en `scripts/`. Se censura antes de cortarlo.
+- **Scripts guardados:** se guardan en ajustes sin censurar, porque censurados no funcionarían. La pantalla avisa de no escribir secretos.
 - **Texto en `ticket.md`:** lo que viene de la página va como código. Lo que escribe el tester conserva su Markdown, porque el ticket es suyo.
 - **Qué pide el prompt:** solo el ticket y una lista de datos que faltan, sin sugerir la causa. Elegido por Sebastián el 2026-12-23, porque la IA no ve el código y una hipótesis equivocada desvía al desarrollador.
 - **Vista previa del prompt:** el texto se muestra completo antes de copiarlo, porque irá a un servicio externo y puede traer datos personales que la censura no detecta. Solo con la sesión detenida, para incluir lo que pasó después del bug.

@@ -12,6 +12,12 @@ export function errorMessage(error: CommandError): string {
       return "Stop the session before changing or deleting its evidence.";
     case "step-missing":
       return "This step no longer exists.";
+    case "script-missing":
+      return "This script no longer exists.";
+    case "script-outside-session":
+      return "The time must be between the start and the end of the session.";
+    case "script-failed":
+      return `The script was not recorded: ${error.message}`;
     case "screenshot-missing":
       return "This screenshot no longer exists.";
     case "bug-missing":

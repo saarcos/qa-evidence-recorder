@@ -575,7 +575,7 @@ li .fields {
   font-weight: 600;
 }
 
-:is(input:not([type="radio"]), select, textarea) {
+:is(input:not([type="radio"], [type="checkbox"]), select, textarea) {
   width: 100%;
   min-height: 38px;
   padding: 7px 12px;
@@ -598,8 +598,78 @@ textarea.prompt-text {
   resize: none;
 }
 
-:is(textarea.template-text, textarea.prompt-text) {
+:is(textarea.template-text, textarea.prompt-text, textarea.code) {
   font: 12px/1.5 var(--mono);
+}
+
+.scripts > summary {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.scripts-content {
+  display: grid;
+  gap: 14px;
+  padding-top: 10px;
+}
+
+.scripts-content h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.scripts-content > div {
+  display: grid;
+  gap: 6px;
+}
+
+.scripts-content .rows {
+  padding: 0;
+  color: var(--ink);
+}
+
+.script-output {
+  max-height: 180px;
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  font: 12px/1.5 var(--mono);
+  white-space: pre-wrap;
+}
+
+.script-output.failed {
+  color: var(--danger);
+}
+
+.bug-scripts {
+  display: grid;
+  gap: 6px;
+}
+
+.bug-scripts legend {
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fields .bug-scripts label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+
+.bug-scripts input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ink);
 }
 
 .variables {

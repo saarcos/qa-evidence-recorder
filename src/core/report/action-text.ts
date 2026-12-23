@@ -1,4 +1,4 @@
-import type { NavigationEvent, StepEvent } from "../model/events";
+import type { NavigationEvent, ScriptEvent, StepEvent } from "../model/events";
 
 const quoted = (text: string) => `"${text}"`;
 
@@ -33,10 +33,23 @@ function destination(url: string, previousUrl: string | undefined): string {
   return sameSite ? target.pathname + target.search + target.hash : url;
 }
 
-export function actionTexts(actions: readonly (StepEvent | NavigationEvent)[]): string[] {
-  return actions.map((action, index) =>
-    action.type === "step"
-      ? stepText(action)
-      : `Navigate to ${destination(action.url, actions[index - 1]?.url)}`,
-  );
+const scriptText = ({ id, name }: ScriptEvent, scripts: readonly ScriptEvent[]) =>
+  name === undefined
+    ? `Run script ${String(scripts.findIndex((script) => script.id === id) + 1)}`
+    : `Run script ${quoted(name)}`;
+
+export function actionTexts(
+  actions: readonly (StepEvent | NavigationEvent | ScriptEvent)[],
+  scripts: readonly ScriptEvent[] = [],
+): string[] {
+  return actions.map((action, index) => {
+    switch (action.type) {
+      case "step":
+        return stepText(action);
+      case "script":
+        return scriptText(action, scripts);
+      case "navigation":
+        return `Navigate to ${destination(action.url, actions[index - 1]?.url)}`;
+    }
+  });
 }

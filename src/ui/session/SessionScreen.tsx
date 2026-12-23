@@ -8,6 +8,9 @@ import type { BugDrafts } from "../bugs/use-bug-drafts";
 import { useOpenBug } from "../bugs/use-open-bug";
 import { Icon } from "../components/Icon";
 import { Notice } from "../components/Notice";
+import { ScriptsPanel } from "../scripts/ScriptsPanel";
+import type { ScriptEditorState } from "../scripts/use-script-editor";
+import type { SavedScript } from "@/core/model/script";
 import { Review } from "../review/Review";
 import { ActiveSession } from "./ActiveSession";
 import { BuildVersion } from "./BuildVersion";
@@ -22,6 +25,9 @@ interface SessionScreenProps {
   shortcut: string | null | undefined;
   busy: boolean;
   drafts: BugDrafts;
+  scriptEditor: ScriptEditorState;
+  savedScripts: SavedScript[];
+  onSaveScripts: (scripts: SavedScript[]) => void;
   screenshot: (screenshotId: string) => Promise<Screenshot | null>;
   change: (command: SessionCommand) => Promise<boolean>;
   onAction: (action: SessionAction) => void;
@@ -39,6 +45,9 @@ export function SessionScreen({
   shortcut,
   busy,
   drafts,
+  scriptEditor,
+  savedScripts,
+  onSaveScripts,
   screenshot,
   change,
   onAction,
@@ -48,7 +57,7 @@ export function SessionScreen({
   onExport,
   onPrompt,
 }: SessionScreenProps) {
-  const { session, counters, actions, screenshots, marks } = state;
+  const { session, counters, actions, scripts, screenshots, marks } = state;
   const sessionId = session.id;
   const isStopped = session.status === "stopped";
   const bugs = state.bugs.map((bug, index) => ({ bug, number: index + 1 }));
@@ -60,6 +69,10 @@ export function SessionScreen({
     busy,
     drafts,
     screenshot,
+    scripts,
+    linkScript: ({ id }, scriptId, linked) => {
+      void change({ type: "link-script", sessionId, bugId: id, scriptId, linked });
+    },
     save: ({ id }, details) => change({ type: "save-bug", sessionId, bugId: id, details }),
     remove: ({ id }) => {
       void change({ type: "delete-bug", sessionId, bugId: id });
@@ -70,6 +83,18 @@ export function SessionScreen({
       },
     }),
   };
+
+  const scriptsPanel = (
+    <ScriptsPanel
+      session={session}
+      scripts={scripts}
+      editor={scriptEditor}
+      saved={savedScripts}
+      busy={busy}
+      onSaveScripts={onSaveScripts}
+      onAdd={(script) => change({ type: "add-script", sessionId, script })}
+    />
+  );
 
   function describe(bugId: string): void {
     choose(bugId);
@@ -108,10 +133,18 @@ export function SessionScreen({
         {!isStopped && !describing && (
           <ActiveSession counters={counters} actions={actions} shortcut={shortcut}>
             <BugsPanel title="Bugs" bugs={bugs} actions={bugActions} onDescribe={describe} />
+            {scriptsPanel}
           </ActiveSession>
         )}
         {isStopped && (
           <Review
+            scripts={scripts}
+            scriptActions={{
+              busy,
+              remove: (scriptId) => {
+                void change({ type: "delete-script", sessionId, scriptId });
+              },
+            }}
             startedAt={session.startedAt}
             steps={actions.latest}
             bugs={bugs}
@@ -134,6 +167,7 @@ export function SessionScreen({
             }}
           />
         )}
+        {isStopped && scriptsPanel}
         {settingsRead && !describing && (
           <BuildVersion
             session={session}

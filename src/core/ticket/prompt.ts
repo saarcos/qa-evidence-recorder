@@ -2,6 +2,7 @@ import type { ConsoleEvent } from "../model/events";
 import { isFailedRequest, type CapturedBody, type NetworkEntry } from "../model/network";
 import { environmentText } from "../report/environment-text";
 import { codeBlock, singleLine } from "../report/markdown";
+import { bugScripts, scriptsText } from "../report/scripts";
 import { aroundBug, repeatsFailedRequest, windowText } from "../report/timeline";
 import {
   EMPTY_FIELD,
@@ -109,7 +110,7 @@ export function bugPrompt(content: PromptContent): string {
   const { template, session, bug, events, files, bugWindow } = content;
   const extraInstructions = content.extraInstructions.trim();
   const { environment, build } = session;
-  const steps = stepsBefore(events, bug.markedAt);
+  const steps = stepsBefore(events, bug);
   const { consoleErrors, failedRequests } = failuresNear(content);
 
   const values: TemplateValues = {
@@ -135,7 +136,7 @@ export function bugPrompt(content: PromptContent): string {
     ].join("\n"),
     console_errors: consoleErrors ?? NONE_RECORDED,
     failed_requests: failedRequests ?? NONE_RECORDED,
-    scripts: null,
+    scripts: scriptsText(bugScripts(events, bug), session.startedAt),
   };
 
   const section = (name: TemplateVariable) => {

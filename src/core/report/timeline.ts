@@ -16,6 +16,7 @@ import { actionTexts } from "./action-text";
 import { elapsedTime } from "./elapsed-time";
 import { bugNumber } from "./file-names";
 import { singleLine } from "./markdown";
+import { ADDED_MANUALLY } from "./scripts";
 
 export interface TimelineRow {
   at: number;
@@ -69,8 +70,9 @@ function dialogText({ kind, message, accepted }: DialogEvent): string {
   return `${kind} "${message}"${answered ? answer : ""}`;
 }
 
-function scriptText({ name, error }: ScriptEvent): string {
-  const script = name === undefined ? "Ran a script" : `Ran "${name}"`;
+function scriptText({ name, error, origin }: ScriptEvent): string {
+  const ran = name === undefined ? "Ran a script" : `Ran "${name}"`;
+  const script = origin === "manual" ? `${ran} (${ADDED_MANUALLY.toLowerCase()})` : ran;
   return error === undefined ? script : `${script} -> ${error}`;
 }
 

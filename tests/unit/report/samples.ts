@@ -1,5 +1,11 @@
 import type { Bug } from "@/core/model/bug";
-import type { ConsoleEvent, GapEvent, NavigationEvent, StepEvent } from "@/core/model/events";
+import type {
+  ConsoleEvent,
+  GapEvent,
+  NavigationEvent,
+  ScriptEvent,
+  StepEvent,
+} from "@/core/model/events";
 import type { NetworkEntry } from "@/core/model/network";
 import type { Session } from "@/core/model/session";
 
@@ -42,6 +48,21 @@ export const navigation = (seconds: number, seq: number, url: string): Navigatio
   type: "navigation",
   url,
   spa: false,
+});
+
+export const script = (
+  seconds: number,
+  seq: number,
+  changes: Partial<ScriptEvent> = {},
+): ScriptEvent => ({
+  ...base(seconds, seq),
+  type: "script",
+  origin: "panel",
+  code: "expireCard()",
+  result: "true",
+  durationMs: 12,
+  url: "https://shop.test/checkout",
+  ...changes,
 });
 
 export const message = (

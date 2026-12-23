@@ -1,35 +1,42 @@
 import { useState } from "react";
 import type { TesterAction } from "@/application/ports";
+import type { ScriptEvent } from "@/core/model/events";
 import type { Screenshot } from "@/core/model/bug";
 import { actionTexts } from "@/core/report/action-text";
 import { elapsedTime } from "@/core/report/elapsed-time";
 import type { BugActions, NumberedBug } from "../bugs/bug-actions";
 import { BugItem } from "../bugs/BugItem";
 import { ScreenshotItem, type ScreenshotActions } from "./ScreenshotItem";
+import { ScriptItem, type ScriptActions } from "../scripts/ScriptItem";
 import { StepItem, type StepActions } from "./StepItem";
 
 interface ReviewProps {
   startedAt: number;
   steps: TesterAction[];
   bugs: NumberedBug[];
+  scripts: ScriptEvent[];
   screenshots: Screenshot[];
   stepActions: StepActions;
+  scriptActions: ScriptActions;
   bugActions: BugActions;
   screenshotActions: ScreenshotActions;
 }
 
-type Filter = "all" | "bugs" | "steps" | "screenshots";
+type Filter = "all" | "bugs" | "steps" | "scripts" | "screenshots";
 
 export function Review({
   startedAt,
   steps,
   bugs,
+  scripts,
   screenshots,
   stepActions,
+  scriptActions,
   bugActions,
   screenshotActions,
 }: ReviewProps) {
-  const [filter, setFilter] = useState<Filter>("all");
+  const [chosenFilter, setFilter] = useState<Filter>("all");
+  const filter = chosenFilter === "scripts" && scripts.length === 0 ? "all" : chosenFilter;
   const texts = actionTexts(steps);
   const timeOf = (at: number) => elapsedTime(at - startedAt);
 
@@ -47,6 +54,21 @@ export function Review({
       />
     ),
   }));
+  const scriptItems = scripts
+    .toSorted((a, b) => a.at - b.at || a.seq - b.seq)
+    .map((script, index) => ({
+      id: script.id,
+      at: script.at,
+      className: "plain",
+      content: (
+        <ScriptItem
+          script={script}
+          index={index}
+          time={timeOf(script.at)}
+          actions={scriptActions}
+        />
+      ),
+    }));
   const bugItems = bugs.map(({ bug, number }) => ({
     id: bug.id,
     at: bug.markedAt,
@@ -72,17 +94,24 @@ export function Review({
     };
   });
   const items = {
-    all: [...stepItems, ...bugItems, ...screenshotItems.filter(({ isLoose }) => isLoose)].sort(
-      (a, b) => a.at - b.at,
-    ),
+    all: [
+      ...stepItems,
+      ...scriptItems,
+      ...bugItems,
+      ...screenshotItems.filter(({ isLoose }) => isLoose),
+    ].sort((a, b) => a.at - b.at),
     bugs: bugItems,
     steps: stepItems,
+    scripts: scriptItems,
     screenshots: screenshotItems,
   };
   const filters: { name: Filter; label: string }[] = [
     { name: "all", label: "All" },
     { name: "bugs", label: `Bugs ${String(bugs.length)}` },
     { name: "steps", label: `Steps ${String(steps.length)}` },
+    ...(scripts.length > 0
+      ? [{ name: "scripts" as const, label: `Scripts ${String(scripts.length)}` }]
+      : []),
     { name: "screenshots", label: `Shots ${String(screenshots.length)}` },
   ];
 

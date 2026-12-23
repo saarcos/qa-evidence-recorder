@@ -1,5 +1,5 @@
 import type { DeletedEvidence, SessionStore, TesterAction } from "@/application/ports";
-import type { SessionEvent } from "@/core/model/events";
+import type { ScriptEvent, SessionEvent } from "@/core/model/events";
 import { FIRST_ERROR_STATUS, type NetworkEntry } from "@/core/model/network";
 import type { Redacted } from "@/core/redaction/redact";
 import type { DatabaseConnection } from "./database";
@@ -144,6 +144,12 @@ export function createSessionStore(connect: DatabaseConnection): SessionStore {
         failedRequests: failures.reduce((total, count) => total + count, 0),
         screenshots,
       };
+    },
+
+    async scripts(sessionId) {
+      const range = ofType(sessionId, "script");
+      const scripts = await (await connect()).getAllFromIndex("events", "byType", range);
+      return scripts as ScriptEvent[];
     },
 
     async recentActions(sessionId, limit) {

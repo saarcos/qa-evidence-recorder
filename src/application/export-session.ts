@@ -15,6 +15,7 @@ import {
 import { restorableTokens, restoreNetworkEntry } from "@/core/redaction/restore";
 import { bugFolder, localDate, localTime, screenshotFile } from "@/core/report/file-names";
 import { bugConsole, sessionReport } from "@/core/report/report";
+import { bugScripts, scriptFiles } from "@/core/report/scripts";
 import { timeline } from "@/core/report/timeline";
 import { bugPrompt } from "@/core/ticket/prompt";
 import { bugTicket } from "@/core/ticket/ticket";
@@ -168,10 +169,17 @@ export function createSessionExporter({
       const file = `bugs/${bugFolder(bug, index)}/console.txt`;
       return text === null ? [] : [{ bugId: bug.id, file, text }];
     });
+    const scriptTexts = cleanBugs.flatMap((bug, index) =>
+      scriptFiles(bugScripts(cleanEvents, bug)).map(({ file, text }) => ({
+        bugId: bug.id,
+        file: `bugs/${bugFolder(bug, index)}/${file}`,
+        text,
+      })),
+    );
 
     const ticketContent = (bug: Bug, index: number, networkFile: string) => {
       const path = `bugs/${bugFolder(bug, index)}/`;
-      const ownFiles = [...savedScreenshots, ...consoleTexts]
+      const ownFiles = [...savedScreenshots, ...consoleTexts, ...scriptTexts]
         .filter(({ file }) => file.startsWith(path))
         .map(({ file }) => file.slice(path.length));
       const content = {
@@ -192,6 +200,7 @@ export function createSessionExporter({
       bugs: cleanBugs,
       savedScreenshots,
       consoleTexts,
+      scriptTexts,
       tokens,
       redactionKeys,
       bugWindow,
@@ -235,6 +244,7 @@ export function createSessionExporter({
         bugs,
         savedScreenshots,
         consoleTexts,
+        scriptTexts,
         tokens,
         redactionKeys,
         bugWindow,
@@ -270,6 +280,14 @@ export function createSessionExporter({
           file,
         })),
         consoleFiles: new Map(consoleTexts.map(({ bugId, file }) => [bugId, file])),
+        scriptFiles: new Map(
+          bugs.map(({ id }) => [
+            id,
+            scriptTexts
+              .filter(({ bugId, file }) => bugId === id && file.endsWith(".js"))
+              .map(({ file }) => file),
+          ]),
+        ),
         networkFile,
         bugWindow,
       });
@@ -291,7 +309,9 @@ export function createSessionExporter({
           }),
           "console.json": jsonFile(consoleLog(events)),
           [networkFile]: jsonFile(createHar(exportedEntries(), creator)),
-          ...Object.fromEntries(consoleTexts.map(({ file, text }) => [file, strToU8(text)])),
+          ...Object.fromEntries(
+            [...consoleTexts, ...scriptTexts].map(({ file, text }) => [file, strToU8(text)]),
+          ),
           ...Object.fromEntries(tickets),
           ...(await imageFiles(savedScreenshots)),
         },

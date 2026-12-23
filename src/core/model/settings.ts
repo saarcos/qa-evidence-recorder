@@ -1,3 +1,4 @@
+import { MAX_SCRIPT_LENGTH, MAX_SCRIPT_NAME_LENGTH, type SavedScript } from "./script";
 import {
   DEFAULT_TEMPLATE,
   MAX_TEMPLATE_LENGTH,
@@ -25,6 +26,7 @@ export interface Settings {
   ticketTemplates: TicketTemplate[];
   lastTemplateId: string | null;
   extraInstructions: string;
+  savedScripts: SavedScript[];
 }
 
 export const MAX_INSTRUCTIONS_LENGTH = 5_000;
@@ -77,6 +79,13 @@ function parseTemplate(value: unknown): TicketTemplate | null {
   return isTextUpTo(text, MAX_TEMPLATE_LENGTH) ? { id, name, text } : null;
 }
 
+function parseSavedScript(value: unknown): SavedScript | null {
+  if (!isRecord(value)) return null;
+  const { id, name, code } = value;
+  if (typeof id !== "string" || !isTextUpTo(name, MAX_SCRIPT_NAME_LENGTH)) return null;
+  return isTextUpTo(code, MAX_SCRIPT_LENGTH) ? { id, name, code } : null;
+}
+
 export function parseSettings(stored: Partial<Record<keyof Settings, unknown>>): Settings {
   const manualBuilds = isRecord(stored.manualBuilds) ? stored.manualBuilds : {};
   const templates = listOf(stored.ticketTemplates).flatMap((saved) => parseTemplate(saved) ?? []);
@@ -94,5 +103,6 @@ export function parseSettings(stored: Partial<Record<keyof Settings, unknown>>):
     extraInstructions: isTextUpTo(stored.extraInstructions, MAX_INSTRUCTIONS_LENGTH)
       ? stored.extraInstructions
       : "",
+    savedScripts: listOf(stored.savedScripts).flatMap((saved) => parseSavedScript(saved) ?? []),
   };
 }

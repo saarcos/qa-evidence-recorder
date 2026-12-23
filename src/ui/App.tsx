@@ -12,6 +12,7 @@ import { errorMessage } from "./session/messages";
 import type { SessionAction } from "./session/SessionHeader";
 import { SessionScreen } from "./session/SessionScreen";
 import { HomeScreen } from "./sessions/HomeScreen";
+import { useScriptEditor } from "./scripts/use-script-editor";
 import { SettingsPanel } from "./settings/SettingsPanel";
 import { useSettings } from "./settings/use-settings";
 import "./app.css";
@@ -93,6 +94,15 @@ export function App({
     const manualBuilds = { ...editable.settings?.manualBuilds, [site]: value };
     await editable.save({ manualBuilds });
   }
+
+  const scriptEditor = useScriptEditor(async (source) => {
+    try {
+      return await run({ type: "run-script", source });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return errorMessage({ type: "unexpected", message });
+    }
+  });
 
   function show(screen: Screen): void {
     setProblem(null);
@@ -201,6 +211,11 @@ export function App({
         shortcut={shortcut}
         busy={busy}
         drafts={drafts}
+        scriptEditor={scriptEditor}
+        savedScripts={editable.settings?.savedScripts ?? []}
+        onSaveScripts={(savedScripts) => {
+          void editable.save({ savedScripts });
+        }}
         screenshot={screenshot}
         change={change}
         onAction={(action) => {

@@ -24,6 +24,7 @@ export interface ReportContent {
   bugs: readonly Bug[];
   images: readonly SavedImage[];
   consoleFiles: ReadonlyMap<string, string>;
+  scriptFiles: ReadonlyMap<string, readonly string[]>;
   networkFile: string;
   bugWindow: BugWindow;
 }
@@ -94,6 +95,7 @@ export function sessionReport({
   bugs,
   images,
   consoleFiles,
+  scriptFiles,
   networkFile,
   bugWindow,
 }: ReportContent): string {
@@ -117,6 +119,7 @@ export function sessionReport({
   const bugSection = (bug: Bug, index: number): string[] => {
     const image = images.find(({ id }) => bug.screenshotIds.includes(id));
     const consoleFile = consoleFiles.get(bug.id);
+    const scripts = scriptFiles.get(bug.id) ?? [];
     return [
       `### Bug ${bugNumber(index)}: ${escapedText(singleLine(bug.title))}`,
       bullets([
@@ -129,6 +132,11 @@ export function sessionReport({
         consoleFile === undefined
           ? "Console: no messages around this bug"
           : `Console: [console.txt](${consoleFile})`,
+        ...(scripts.length === 0
+          ? []
+          : [
+              `Scripts run before it: ${scripts.map((file) => `[${file.split("/").at(-1) ?? file}](${file})`).join(", ")}`,
+            ]),
         ...(image ? [] : ["Screenshot: not available"]),
       ]),
       ...DETAILS.flatMap(([field, label]) => {

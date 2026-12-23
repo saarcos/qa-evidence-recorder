@@ -64,12 +64,14 @@ describe("stored settings", () => {
       ticketTemplates: [DEFAULT_TEMPLATE],
       lastTemplateId: null,
       extraInstructions: "",
+      savedScripts: [],
     });
   });
 
   it("drop what does not have the expected shape", () => {
     const valid = { site: "a.test", kind: "variable", path: "APP.version" };
     const template = { id: "a", name: "Short", text: "{{title}}" };
+    const saved = { id: "s", name: "expire", code: "expireCard()" };
     const parsed = parseSettings({
       buildRules: [
         valid,
@@ -83,6 +85,7 @@ describe("stored settings", () => {
       ticketTemplates: [template, { ...template, text: " " }, { ...template, name: 7 }, null],
       lastTemplateId: 7,
       extraInstructions: ["Create it in ADO"],
+      savedScripts: [saved, { ...saved, code: "" }, { ...saved, name: 7 }, null],
     });
     expect(parsed).toEqual({
       buildRules: [valid],
@@ -92,6 +95,7 @@ describe("stored settings", () => {
       ticketTemplates: [template],
       lastTemplateId: null,
       extraInstructions: "",
+      savedScripts: [saved],
     });
   });
 });

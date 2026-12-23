@@ -1,5 +1,6 @@
 import type { BugDetails } from "@/core/model/bug";
 import type { GapEvent, GapReason, SessionEvent } from "@/core/model/events";
+import type { ManualScript, ScriptSource } from "@/core/model/script";
 import {
   transition,
   type Session,
@@ -24,6 +25,7 @@ import {
   type SessionStore,
   type TabObservation,
 } from "./ports";
+import { createScriptRunner } from "./run-script";
 import { createSerialQueue } from "./serial-queue";
 
 export type SessionResult = { ok: true; session: Session } | { ok: false; error: SessionError };
@@ -43,6 +45,15 @@ export interface SessionController {
     correction: StepCorrection,
   ) => Promise<CommandResult>;
   deleteStep: (sessionId: string, stepId: string) => Promise<CommandResult>;
+  runScript: (source: ScriptSource) => Promise<CommandResult>;
+  addScript: (sessionId: string, script: ManualScript) => Promise<CommandResult>;
+  linkScript: (
+    sessionId: string,
+    bugId: string,
+    scriptId: string,
+    linked: boolean,
+  ) => Promise<CommandResult>;
+  deleteScript: (sessionId: string, scriptId: string) => Promise<CommandResult>;
   deleteScreenshot: (sessionId: string, screenshotId: string) => Promise<CommandResult>;
   deleteSession: (sessionId: string) => Promise<CommandResult>;
   recover: () => Promise<void>;
@@ -74,6 +85,7 @@ export function createSessionController({
   const inOrder = createSerialQueue();
   const network = createNetworkRecorder({ connection, store, pipeline });
   const bugs = createBugMarker({ connection, store, pipeline, clock });
+  const scripts = createScriptRunner({ connection, store, bugs, clock });
 
   let cached: Session | null = null;
   let replayedUntil = 0;
@@ -276,6 +288,24 @@ export function createSessionController({
         await pipeline.write(sessionId, { deleted: { events: [stepId] } });
         return { ok: true };
       }),
+
+    async runScript(source) {
+      const session = await inOrder(activeSession);
+      if (session?.status !== "recording") return NOT_RECORDING;
+      return scripts.run(session, source);
+    },
+
+    async addScript(sessionId, script) {
+      const session = await inOrder(() => store.session(sessionId));
+      if (!session) return { ok: false, error: { type: "session-missing" } };
+      return scripts.addManual(session, script);
+    },
+
+    linkScript: (sessionId, bugId, scriptId, linked) =>
+      bugs.linkScript(sessionId, bugId, scriptId, linked),
+
+    deleteScript: (sessionId, scriptId) =>
+      review(sessionId, () => bugs.deleteScript(sessionId, scriptId)),
 
     deleteScreenshot: (sessionId, screenshotId) =>
       review(sessionId, () => bugs.deleteScreenshot(sessionId, screenshotId)),

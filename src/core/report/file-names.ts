@@ -26,8 +26,11 @@ const slug = (text: string) =>
     .slice(0, MAX_SLUG_LENGTH)
     .replace(/-$/, "");
 
+export const numberedSlug = (text: string, index: number, fallback: string) =>
+  `${twoDigits(index + 1)}-${slug(text) || fallback}`;
+
 export const bugFolder = ({ title }: Pick<Bug, "title">, index: number) =>
-  `${bugNumber(index)}-${slug(title) || "untitled"}`;
+  numberedSlug(title, index, "untitled");
 
 export function screenshotFile({ takenAt }: Pick<Screenshot, "takenAt">, index: number): string {
   return `${twoDigits(index + 1)}-${localTime(takenAt).replaceAll(":", "")}.png`;

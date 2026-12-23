@@ -1,4 +1,5 @@
 import type { BugDetails } from "./bug";
+import type { ManualScript, ScriptSource } from "./script";
 import type { InvalidTransition } from "./session";
 import type { StepCorrection } from "./step-correction";
 
@@ -13,6 +14,10 @@ export type SessionCommand =
   | { type: "delete-bug"; sessionId: string; bugId: string }
   | { type: "correct-step"; sessionId: string; stepId: string; correction: StepCorrection }
   | { type: "delete-step"; sessionId: string; stepId: string }
+  | { type: "run-script"; source: ScriptSource }
+  | { type: "add-script"; sessionId: string; script: ManualScript }
+  | { type: "link-script"; sessionId: string; bugId: string; scriptId: string; linked: boolean }
+  | { type: "delete-script"; sessionId: string; scriptId: string }
   | { type: "delete-screenshot"; sessionId: string; screenshotId: string }
   | { type: "delete-session"; sessionId: string };
 
@@ -23,6 +28,9 @@ export type SessionError =
   | { type: "session-in-progress" }
   | { type: "bug-missing" }
   | { type: "step-missing" }
+  | { type: "script-missing" }
+  | { type: "script-outside-session" }
+  | { type: "script-failed"; message: string }
   | { type: "screenshot-missing" }
   | { type: "not-recording" }
   | { type: "screenshot-failed" }

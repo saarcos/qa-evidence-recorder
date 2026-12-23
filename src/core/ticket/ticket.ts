@@ -1,10 +1,11 @@
 import type { Bug } from "../model/bug";
-import type { SessionEvent } from "../model/events";
+import type { NavigationEvent, ScriptEvent, SessionEvent, StepEvent } from "../model/events";
 import type { Session } from "../model/session";
 import type { BugWindow } from "../model/settings";
 import { actionTexts } from "../report/action-text";
 import { environmentText } from "../report/environment-text";
 import { codeBlock, codeSpan, singleLine } from "../report/markdown";
+import { bugScripts, scriptsMarkdown } from "../report/scripts";
 import {
   aroundBug,
   isAction,
@@ -29,16 +30,25 @@ export interface TicketContent {
   bugWindow: BugWindow;
 }
 
+type TesterAction = StepEvent | NavigationEvent | ScriptEvent;
+
 export interface ReproSteps {
   texts: string[];
   notes: { before: string | null; after: string | null };
 }
 
-export function stepsBefore(events: readonly SessionEvent[], markedAt: number): ReproSteps | null {
+export function stepsBefore(
+  events: readonly SessionEvent[],
+  { markedAt, scriptIds }: Pick<Bug, "markedAt" | "scriptIds">,
+): ReproSteps | null {
+  const scripts = bugScripts(events, { scriptIds });
   const before = events
     .filter(({ at }) => at <= markedAt)
     .toSorted((a, b) => a.at - b.at || a.seq - b.seq);
-  const actions = before.filter(isAction);
+  const actions = before.filter(
+    (event): event is TesterAction =>
+      isAction(event) || (event.type === "script" && scriptIds.includes(event.id)),
+  );
   const shown = actions.slice(-MAX_TICKET_STEPS);
   const [first] = shown;
   if (!first) return null;
@@ -46,7 +56,7 @@ export function stepsBefore(events: readonly SessionEvent[], markedAt: number): 
   const earlier = actions.length - shown.length;
   const hasGap = before.some((event) => event.type === "gap" && event.at >= first.at);
   return {
-    texts: actionTexts(shown),
+    texts: actionTexts(shown, scripts),
     notes: {
       before:
         earlier > 0
@@ -60,8 +70,8 @@ export function stepsBefore(events: readonly SessionEvent[], markedAt: number): 
 export const numbered = (texts: readonly string[]) =>
   texts.map((text, index) => `${String(index + 1)}. ${text}`).join("\n");
 
-function reproSteps(events: readonly SessionEvent[], markedAt: number): string | null {
-  const steps = stepsBefore(events, markedAt);
+function reproSteps(events: readonly SessionEvent[], bug: Bug): string | null {
+  const steps = stepsBefore(events, bug);
   if (!steps) return null;
   const { texts, notes } = steps;
   return [notes.before, numbered(texts.map(codeSpan)), notes.after]
@@ -107,11 +117,11 @@ export function bugTicket({
     environment: environment === null ? NOT_DETECTED : codeSpan(environmentText(environment)),
     build: build.value === null ? NOT_DETECTED : codeSpan(build.value),
     url: codeSpan(bug.url),
-    steps: reproSteps(events, bug.markedAt),
+    steps: reproSteps(events, bug),
     acceptance_criteria: bug.acceptanceCriteria ?? null,
     evidence,
     console_errors: consoleErrors ?? NONE_RECORDED,
     failed_requests: failedRequests ?? NONE_RECORDED,
-    scripts: null,
+    scripts: scriptsMarkdown(bugScripts(events, bug), startedAt),
   });
 }

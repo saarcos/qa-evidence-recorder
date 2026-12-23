@@ -1,10 +1,12 @@
 import type { Bug, BugDetails, Screenshot } from "@/core/model/bug";
+import type { EventDraft } from "@/core/model/draft";
 import type { Session } from "@/core/model/session";
 import type { CommandResult } from "@/core/model/session-command";
 import type { EventPipeline } from "./event-pipeline";
 import type { Clock, DebuggerPort, SessionStore } from "./ports";
 import { createSerialQueue } from "./serial-queue";
 
+type ScriptDraft = Extract<EventDraft, { type: "script" }>;
 type RecordedTab = Pick<Session, "id" | "tabId">;
 
 export interface BugMarker {
@@ -13,6 +15,14 @@ export interface BugMarker {
   saveDetails: (sessionId: string, bugId: string, details: BugDetails) => Promise<CommandResult>;
   deleteBug: (sessionId: string, bugId: string) => Promise<CommandResult>;
   deleteScreenshot: (sessionId: string, screenshotId: string) => Promise<CommandResult>;
+  recordScript: (sessionId: string, script: ScriptDraft) => Promise<CommandResult>;
+  linkScript: (
+    sessionId: string,
+    bugId: string,
+    scriptId: string,
+    linked: boolean,
+  ) => Promise<CommandResult>;
+  deleteScript: (sessionId: string, scriptId: string) => Promise<CommandResult>;
   resumeCaptures: (session: RecordedTab) => Promise<void>;
   finishCaptures: (sessionId: string) => Promise<void>;
   abandonCaptures: (sessionId: string) => Promise<void>;
@@ -20,10 +30,15 @@ export interface BugMarker {
 
 interface MarkerDependencies {
   connection: Pick<DebuggerPort, "captureScreenshot" | "pageUrl">;
-  store: Pick<SessionStore, "bugs" | "latestEvent" | "recentActions" | "screenshot">;
+  store: Pick<
+    SessionStore,
+    "bugs" | "latestEvent" | "recentActions" | "screenshot" | "scripts" | "session"
+  >;
   pipeline: EventPipeline;
   clock: Clock;
 }
+
+const SCRIPT_MISSING: CommandResult = { ok: false, error: { type: "script-missing" } };
 
 function describedBug(bug: Bug, details: BugDetails): Bug {
   const { id, sessionId, markedAt, url, capture, dialogMessage, screenshotIds, scriptIds } = bug;
@@ -166,7 +181,11 @@ export function createBugMarker({
         screenshotIds: [],
         scriptIds: [],
       };
-      await pipeline.write(sessionId, { bugs: [bug] });
+      await inOrder(async () => {
+        const scripts = await store.scripts(sessionId);
+        const scriptIds = scripts.filter(({ at }) => at <= markedAt).map(({ id }) => id);
+        await pipeline.write(sessionId, { bugs: [{ ...bug, scriptIds }] });
+      });
       if (photographing) {
         void track(bug.id, attach(session, bug.id, dialog !== null, photographing));
       }
@@ -209,6 +228,47 @@ export function createBugMarker({
             screenshotIds: bug.screenshotIds.filter((id) => id !== screenshotId),
           })),
           deleted: { screenshots: [screenshotId] },
+        });
+        return { ok: true };
+      }),
+
+    recordScript: (sessionId, script) =>
+      inOrder<CommandResult>(async () => {
+        if (!(await store.session(sessionId))) {
+          return { ok: false, error: { type: "session-missing" } };
+        }
+        const id = crypto.randomUUID();
+        const later = (await store.bugs(sessionId)).filter(({ markedAt }) => script.at <= markedAt);
+        await pipeline.write(sessionId, {
+          drafts: [{ ...script, id }],
+          bugs: later.map((bug) => ({ ...bug, scriptIds: [...bug.scriptIds, id] })),
+        });
+        return { ok: true };
+      }),
+
+    async linkScript(sessionId, bugId, scriptId, linked) {
+      const scripts = await store.scripts(sessionId);
+      if (!scripts.some(({ id }) => id === scriptId)) return SCRIPT_MISSING;
+      const saved = await edit(sessionId, bugId, (bug) => {
+        const others = bug.scriptIds.filter((id) => id !== scriptId);
+        return { ...bug, scriptIds: linked ? [...others, scriptId] : others };
+      });
+      return saved ? { ok: true } : { ok: false, error: { type: "bug-missing" } };
+    },
+
+    deleteScript: (sessionId, scriptId) =>
+      inOrder<CommandResult>(async () => {
+        const scripts = await store.scripts(sessionId);
+        if (!scripts.some(({ id }) => id === scriptId)) return SCRIPT_MISSING;
+        const linked = (await store.bugs(sessionId)).filter(({ scriptIds }) =>
+          scriptIds.includes(scriptId),
+        );
+        await pipeline.write(sessionId, {
+          bugs: linked.map((bug) => ({
+            ...bug,
+            scriptIds: bug.scriptIds.filter((id) => id !== scriptId),
+          })),
+          deleted: { events: [scriptId] },
         });
         return { ok: true };
       }),
