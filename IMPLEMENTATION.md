@@ -521,6 +521,7 @@ Pruebas con extensiones mínimas en Chrome for Testing 159 sobre Linux. F12 tamb
 | Consola, red y clics tras recargar y cambiar de dominio | Siguen llegando |
 | Playwright y `chrome.debugger` en la misma pestaña | Funcionan a la vez |
 | Service worker terminado a la fuerza | La conexión sigue y un evento lo reactiva. Se pierden sus variables |
+| Service worker terminado a la fuerza con un evento a medio guardar | Ese evento se pierde. Guardar una navegación tarda unos 23 ms, 39 como máximo en 85 mediciones. Un test que lo termina espera antes a que el último paso esté guardado |
 | DevTools abierto con F12 durante la grabación | No desconecta, tampoco en Windows. Consola y capturas siguen, aunque la documentación dice que se desconecta. Hay que soportar ambos casos. El viewport cambia de tamaño |
 | `alert` o `confirm` abierto | La página se congela. `Runtime.evaluate` y `Page.captureScreenshot` no responden hasta que el usuario lo cierra, y entonces terminan bien |
 | Texto de `alert` y `confirm` | Llega en `Page.javascriptDialogOpening`. La extensión no los cierra ni impide responderlos |

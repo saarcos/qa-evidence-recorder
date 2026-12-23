@@ -62,17 +62,21 @@ test("does not repeat steps after reconnecting, going back or losing the worker"
   await page.getByLabel("Coupon").fill("SAVE10");
   await page.goto(`${shop.shopUrl}/orders/8841`);
   await page.goBack();
+  const beforeLosingWorker = [
+    `Navigate to ${shop.shopUrl}/checkout`,
+    "Navigate to /checkout",
+    'Fill "Coupon" with "SAVE10"',
+    "Navigate to /orders/8841",
+    "Navigate to /checkout",
+  ];
+  await expect.poll(texts).toEqual(beforeLosingWorker);
   await recorder.killWorker();
   await page.getByText("Saved card ending in 4242").click();
   await page.getByRole("link", { name: "Demo Shop" }).click();
   await expect
     .poll(texts)
     .toEqual([
-      `Navigate to ${shop.shopUrl}/checkout`,
-      "Navigate to /checkout",
-      'Fill "Coupon" with "SAVE10"',
-      "Navigate to /orders/8841",
-      "Navigate to /checkout",
+      ...beforeLosingWorker,
       'Click "Saved card ending in 4242"',
       'Click link "Demo Shop"',
       "Navigate to /",
