@@ -544,7 +544,7 @@ Pruebas con extensiones mínimas en Chrome for Testing 159 sobre Linux. F12 tamb
 | `returnByValue` con `window` | Falla. Necesita descripción de texto como alternativa |
 | Tamaño de la ventana al conectar | La barra de aviso lo reduce unos 150 ms después de conectar, no al instante. Se espera a que deje de cambiar, con un límite de 1 s |
 | `fetch` desde un mundo aislado | Aparece en `Network`, y sus fallos en `Log`. Se reconoce por el `sourceURL` del script y se descarta |
-| `Alt+Shift+B` como atajo sugerido | Chrome lo reserva y deja el comando sin tecla. `Alt+Shift+M` se asigna y llega también con un `alert` abierto (comprobado en Linux) |
+| `Alt+Shift+B` como atajo sugerido | Chrome lo reserva y deja el comando sin tecla. `Alt+Shift+M` se asigna y llega también con un `alert` abierto (comprobado en Linux). La captura con el atajo se confirmó a mano en Chrome de Windows |
 | `Page.captureScreenshot` con otra pestaña delante | Funciona. Captura la pestaña grabada en unos 30 ms |
 | CSP de la página en un mundo aislado | También bloquea el `fetch` de la extensión. En ese caso la regla no da valor y se usa el `<meta>` |
 
@@ -980,26 +980,33 @@ El recorder se prueba en Chromium y no con un DOM simulado: así no hace falta o
 
 #### T-14: Revisión de la sesión
 
+**Estado:** hecho el 2026-12-22
+
 **Depende de:** T-11, T-13
 
 **Qué se construye.** Pantallas para editar o borrar pasos, bugs y capturas, y para borrar sesiones.
 
 **Archivos esperados**
 
+- `src/core/model/step-correction.ts`
 - `src/ui/review/StepList.tsx`
+- `src/ui/review/StepForm.tsx`
 - `src/ui/review/BugList.tsx`
 - `src/ui/review/ScreenshotGrid.tsx`
 - `src/ui/sessions/SessionList.tsx`
+- `src/ui/components/ConfirmDelete.tsx`
 - `src/platform/messaging/contract.ts`
+- `tests/unit/application/review-session.test.ts`
+- `tests/e2e/review.spec.ts`
 
 **Resultado final.** El tester corrige la evidencia antes de exportarla.
 
 **Criterios de aceptación**
 
-- [ ] Cada cambio pasa por un comando al service worker.
-- [ ] Lo borrado no aparece en el zip.
-- [ ] Borrar una sesión pide confirmación.
-- [ ] Un bug sin título se completa o se borra antes de exportar.
+- [x] Cada cambio pasa por un comando al service worker.
+- [x] Lo borrado no aparece en el zip.
+- [x] Borrar una sesión pide confirmación.
+- [x] Un bug sin título se completa o se borra antes de exportar.
 
 #### T-25: Rediseño del panel
 
@@ -1277,7 +1284,10 @@ No se empiezan sin aprobación de Sebastián. Se detallan cuando toque.
 - **Texto de los pasos:** se guarda la acción con sus datos y la frase se genera al mostrarla, así cambiar la redacción no afecta a las sesiones guardadas.
 - **Rediseño del panel:** ticket T-25, después de T-14 y antes de T-15.
 - **Zip:** `fflate`, elegida por Sebastián el 2026-12-22 frente a `client-zip`, que no comprime, y a escribir el formato a mano. Se usa la versión síncrona, porque la asíncrona crea workers desde `blob:` y la política de la extensión los bloquea.
-- **Qué sesión se exporta:** la última y ya detenida. Elegir otra llega con la lista de T-14.
+- **Qué sesión se exporta:** la que está abierta en el panel, ya detenida. Por defecto es la última y se puede abrir otra desde la lista. Si se graba una nueva, el panel pasa a mostrarla.
+- **Corrección de un paso:** se cambian el nombre y el valor, y la frase se vuelve a generar. Elegida por Sebastián el 2026-12-22 frente a reescribir la frase, porque el dato corregido reemplaza al original en todos los archivos. Un valor `[hidden]` no se edita, y la navegación solo se borra.
+- **Cuándo se revisa:** pasos, capturas y sesiones solo con la sesión detenida. Un bug se puede editar o borrar también mientras se graba.
+- **Borrado:** es definitivo y pide confirmación. Un bug se borra con su captura en una sola transacción. Borrar un paso no borra el request que provocó, y la pantalla lo avisa.
 - **Datos que el HAR no tiene:** la versión de HTTP sale como `unknown` y los tamaños transferidos como `-1`, porque no se registran.
 
 ### 9.2 Pendientes de Sebastián

@@ -9,12 +9,19 @@ import type { BuildSource, Settings } from "@/core/model/settings";
 import type { RecoverableToken } from "@/core/redaction/markers";
 import type { Redacted } from "@/core/redaction/redact";
 
+export interface DeletedEvidence {
+  events?: string[];
+  bugs?: string[];
+  screenshots?: string[];
+}
+
 export interface EvidenceBatch {
   session?: Redacted<Session>;
   events?: Redacted<SessionEvent>[];
   networkEntries?: Redacted<NetworkEntry>[];
   bugs?: Redacted<Bug>[];
   screenshots?: Redacted<Screenshot>[];
+  deleted?: DeletedEvidence;
 }
 
 export interface SessionCounters {

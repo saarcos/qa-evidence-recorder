@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { announceWrites } from "@/application/announce-writes";
 import { createSessionMonitor } from "@/application/session-monitor";
 import type { CommandResult } from "@/core/model/session-command";
-import { consoleEvent, session } from "../storage/samples";
+import { consoleEvent, navigationEvent, screenshot, session, stepEvent } from "../storage/samples";
 import { setup } from "./setup";
 
 function monitored(sync: () => Promise<CommandResult> = () => Promise.resolve({ ok: true })) {
@@ -55,6 +55,32 @@ describe("session monitor", () => {
       expect(monitor.current()).toMatchObject({ session: { id: "old" } });
     });
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("shows the chosen session until another one is recorded", async () => {
+    const { store, monitor } = monitored();
+    const stopped = { status: "stopped" } as const;
+    await store.save({ session: session("old", { startedAt: 1, ...stopped }) });
+    await store.save({
+      session: session("new", { startedAt: 2, ...stopped }),
+      events: [navigationEvent("old", 1), ...[2, 3, 4, 5, 6, 7, 8].map((n) => stepEvent("old", n))],
+      screenshots: [screenshot("old", 1)],
+    });
+    await monitor.start();
+    expect(monitor.current()).toMatchObject({ session: { id: "new" } });
+    await monitor.select("old");
+    expect(monitor.current()).toMatchObject({
+      session: { id: "old" },
+      sessions: [{ id: "new" }, { id: "old" }],
+      actions: { latest: { length: 8 } },
+      screenshots: [{ takenAt: 1 }],
+    });
+    await store.save({ session: session("active", { startedAt: 3 }) });
+    await monitor.refresh();
+    expect(monitor.current()).toMatchObject({ session: { id: "active" }, screenshots: [] });
+    await store.save({ session: session("active", { startedAt: 3, ...stopped }) });
+    await monitor.refresh();
+    expect(monitor.current()).toMatchObject({ session: { id: "active" } });
   });
 
   it("joins the notices that arrive while it reads", async () => {

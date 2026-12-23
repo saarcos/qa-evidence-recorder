@@ -1,4 +1,4 @@
-import type { SessionStore, TesterAction } from "@/application/ports";
+import type { DeletedEvidence, SessionStore, TesterAction } from "@/application/ports";
 import type { SessionEvent } from "@/core/model/events";
 import type { NetworkEntry } from "@/core/model/network";
 import type { Redacted } from "@/core/redaction/redact";
@@ -18,7 +18,14 @@ const ofType = (sessionId: string, type: SessionEvent["type"]) =>
 
 export function createSessionStore(connect: DatabaseConnection): SessionStore {
   return {
-    async save({ session, events = [], networkEntries = [], bugs = [], screenshots = [] }) {
+    async save({
+      session,
+      events = [],
+      networkEntries = [],
+      bugs = [],
+      screenshots = [],
+      deleted = {},
+    }) {
       const database = await connect();
       const transaction = database.transaction(ALL_STORES, "readwrite");
       const put = async <Name extends (typeof ALL_STORES)[number]>(
@@ -27,12 +34,17 @@ export function createSessionStore(connect: DatabaseConnection): SessionStore {
       ) => {
         await transaction.objectStore(name).put(value);
       };
+      const remove = (name: keyof DeletedEvidence) =>
+        (deleted[name] ?? []).map((id) => transaction.objectStore(name).delete(id));
       const writes = Promise.all([
         ...(session ? [put("sessions", session)] : []),
         ...events.map((event) => put("events", event)),
         ...networkEntries.map((entry) => put("networkEntries", entry)),
         ...bugs.map((bug) => put("bugs", bug)),
         ...screenshots.map((screenshot) => put("screenshots", screenshot)),
+        ...remove("events"),
+        ...remove("bugs"),
+        ...remove("screenshots"),
       ]).catch((error: unknown) => {
         abortIfActive(transaction);
         throw error;

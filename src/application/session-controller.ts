@@ -8,6 +8,7 @@ import {
   type UncapturedChannel,
 } from "@/core/model/session";
 import type { CommandResult, SessionError } from "@/core/model/session-command";
+import { correctStep, type StepCorrection } from "@/core/model/step-correction";
 import { manualBuild } from "@/core/normalize/build";
 import { deleteSession } from "./delete-session";
 import type { SessionDescriber } from "./describe-session";
@@ -35,6 +36,15 @@ export interface SessionController {
   markBug: () => Promise<CommandResult>;
   takeScreenshot: () => Promise<CommandResult>;
   saveBug: (sessionId: string, bugId: string, details: BugDetails) => Promise<CommandResult>;
+  deleteBug: (sessionId: string, bugId: string) => Promise<CommandResult>;
+  correctStep: (
+    sessionId: string,
+    stepId: string,
+    correction: StepCorrection,
+  ) => Promise<CommandResult>;
+  deleteStep: (sessionId: string, stepId: string) => Promise<CommandResult>;
+  deleteScreenshot: (sessionId: string, screenshotId: string) => Promise<CommandResult>;
+  deleteSession: (sessionId: string) => Promise<CommandResult>;
   recover: () => Promise<void>;
   capture: (observed: TabObservation) => Promise<void>;
   handleDisconnection: (disconnection: Disconnection) => Promise<void>;
@@ -51,6 +61,7 @@ interface ControllerDependencies {
 
 const SCHEMA_VERSION = 1;
 const NOT_RECORDING: CommandResult = { ok: false, error: { type: "not-recording" } };
+const STEP_MISSING: CommandResult = { ok: false, error: { type: "step-missing" } };
 
 export function createSessionController({
   connection,
@@ -133,6 +144,20 @@ export function createSessionController({
     const dialog = await store.latestEvent(sessionId, "dialog");
     if (!dialog || dialog.accepted !== undefined) return;
     await pipeline.write(sessionId, { updatedEvents: [{ ...dialog, accepted }] });
+  }
+
+  const review = (sessionId: string, change: (session: Session) => Promise<CommandResult>) =>
+    inOrder<CommandResult>(async () => {
+      const session = await store.session(sessionId);
+      if (!session) return { ok: false, error: { type: "session-missing" } };
+      if (session.status !== "stopped")
+        return { ok: false, error: { type: "session-in-progress" } };
+      return change(session);
+    });
+
+  async function recordedAction(sessionId: string, actionId: string) {
+    const { latest } = await store.recentActions(sessionId, Infinity);
+    return latest.find(({ id }) => id === actionId);
   }
 
   return {
@@ -234,6 +259,32 @@ export function createSessionController({
     },
 
     saveBug: (sessionId, bugId, details) => bugs.saveDetails(sessionId, bugId, details),
+
+    deleteBug: (sessionId, bugId) => bugs.deleteBug(sessionId, bugId),
+
+    correctStep: (sessionId, stepId, correction) =>
+      review(sessionId, async () => {
+        const step = await recordedAction(sessionId, stepId);
+        if (step?.type !== "step") return STEP_MISSING;
+        await pipeline.write(sessionId, { updatedEvents: [correctStep(step, correction)] });
+        return { ok: true };
+      }),
+
+    deleteStep: (sessionId, stepId) =>
+      review(sessionId, async () => {
+        if (!(await recordedAction(sessionId, stepId))) return STEP_MISSING;
+        await pipeline.write(sessionId, { deleted: { events: [stepId] } });
+        return { ok: true };
+      }),
+
+    deleteScreenshot: (sessionId, screenshotId) =>
+      review(sessionId, () => bugs.deleteScreenshot(sessionId, screenshotId)),
+
+    deleteSession: (sessionId) =>
+      review(sessionId, async (session) => {
+        await discard(session);
+        return { ok: true };
+      }),
 
     async recover() {
       await inOrder(async () => {

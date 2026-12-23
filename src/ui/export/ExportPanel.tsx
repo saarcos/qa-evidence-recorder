@@ -5,6 +5,7 @@ import { tokenNotice } from "./notices";
 interface ExportPanelProps {
   sessionId: string;
   screenshots: number;
+  untitledBugs: number;
   exporter: SessionExporter;
   download: (fileName: string, content: Uint8Array<ArrayBuffer>) => void;
 }
@@ -13,7 +14,13 @@ type Step = "ready" | "confirming" | "exporting";
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-export function ExportPanel({ sessionId, screenshots, exporter, download }: ExportPanelProps) {
+export function ExportPanel({
+  sessionId,
+  screenshots,
+  untitledBugs,
+  exporter,
+  download,
+}: ExportPanelProps) {
   const [tokens, setTokens] = useState<TokenAvailability | null>(null);
   const [withTokens, setWithTokens] = useState(false);
   const [step, setStep] = useState<Step>("ready");
@@ -54,6 +61,14 @@ export function ExportPanel({ sessionId, screenshots, exporter, download }: Expo
     <section className="export" aria-labelledby="export-title">
       <h2 id="export-title">Export evidence</h2>
       <p>A .zip with the session, bugs, screenshots, console and network log (HAR).</p>
+      {untitledBugs > 0 && (
+        <p role="note" className="warning">
+          {untitledBugs === 1
+            ? "1 bug has no title."
+            : `${String(untitledBugs)} bugs have no title.`}{" "}
+          Add a title or delete the bug before exporting. <a href="#bugs-title">Go to bugs</a>
+        </p>
+      )}
       {screenshots > 0 && (
         <p role="note" className="warning">
           Screenshots are exported exactly as the page looked. Passwords, tokens and personal data
@@ -110,7 +125,7 @@ export function ExportPanel({ sessionId, screenshots, exporter, download }: Expo
         <div className="actions">
           <button
             type="button"
-            disabled={step === "exporting"}
+            disabled={step === "exporting" || untitledBugs > 0}
             onClick={() => {
               if (withTokens) setStep("confirming");
               else void exportWith("redacted");

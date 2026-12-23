@@ -115,6 +115,13 @@ button:focus-visible {
   overflow-wrap: anywhere;
 }
 
+main > .error {
+  position: sticky;
+  top: 8px;
+  z-index: 1;
+  background: var(--surface);
+}
+
 .export {
   margin-top: 24px;
   padding-top: 24px;
@@ -178,6 +185,7 @@ button:focus-visible {
 }
 
 .bugs,
+.review,
 .tested,
 .settings {
   margin-top: 24px;
@@ -197,6 +205,7 @@ button:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.review summary,
 .settings summary {
   font-weight: 600;
   cursor: pointer;
@@ -240,8 +249,32 @@ button:focus-visible {
   list-style: none;
 }
 
+.entries li > span {
+  flex: 1;
+  min-width: 60%;
+}
+
+.entries li > form,
+.confirm {
+  box-sizing: border-box;
+  flex: 1 0 100%;
+}
+
+.screenshots {
+  display: grid;
+  gap: 16px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.screenshots p {
+  margin: 4px 0 8px;
+}
+
 .entries li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -266,7 +299,8 @@ button:focus-visible {
   margin-bottom: 12px;
 }
 
-.bugs img {
+.bugs img,
+.screenshots img {
   box-sizing: border-box;
   display: block;
   width: 100%;

@@ -10,6 +10,9 @@ import { ExportPanel } from "./export/ExportPanel";
 import { errorMessage } from "./session/messages";
 import { BuildVersion } from "./session/BuildVersion";
 import { SessionView, type SessionAction } from "./session/SessionView";
+import { ScreenshotGrid } from "./review/ScreenshotGrid";
+import { StepList } from "./review/StepList";
+import { SessionList } from "./sessions/SessionList";
 import { SettingsPanel } from "./settings/SettingsPanel";
 import { useSettings } from "./settings/use-settings";
 import "./app.css";
@@ -74,8 +77,10 @@ export function App({
     }
   }
 
+  const change = (command: SessionCommand) => attempt(() => Promise.resolve(command));
+
   async function saveBuild({ id, site }: Session, value: string): Promise<void> {
-    const saved = await attempt(() => Promise.resolve({ type: "set-build", sessionId: id, value }));
+    const saved = await change({ type: "set-build", sessionId: id, value });
     if (!saved || site === undefined || value === "") return;
     const manualBuilds = { ...editable.settings?.manualBuilds, [site]: value };
     await editable.save({ manualBuilds });
@@ -106,10 +111,36 @@ export function App({
           bugs={state.bugs}
           busy={busy}
           screenshot={screenshot}
-          onSave={({ id, sessionId }, details) => {
-            void attempt(() =>
-              Promise.resolve({ type: "save-bug", sessionId, bugId: id, details }),
-            );
+          onSave={({ id, sessionId }, details) =>
+            change({ type: "save-bug", sessionId, bugId: id, details })
+          }
+          onDelete={({ id, sessionId }) => {
+            void change({ type: "delete-bug", sessionId, bugId: id });
+          }}
+        />
+      )}
+      {saved && state.type === "session" && state.actions.latest.length > 0 && (
+        <StepList
+          key={`steps-${saved.id}`}
+          actions={state.actions.latest}
+          busy={busy}
+          onCorrect={(stepId, correction) =>
+            change({ type: "correct-step", sessionId: saved.id, stepId, correction })
+          }
+          onDelete={(stepId) => {
+            void change({ type: "delete-step", sessionId: saved.id, stepId });
+          }}
+        />
+      )}
+      {saved && state.type === "session" && state.screenshots.length > 0 && (
+        <ScreenshotGrid
+          key={`screenshots-${saved.id}`}
+          screenshots={state.screenshots}
+          bugs={state.bugs}
+          busy={busy}
+          load={screenshot}
+          onDelete={(screenshotId) => {
+            void change({ type: "delete-screenshot", sessionId: saved.id, screenshotId });
           }}
         />
       )}
@@ -129,8 +160,22 @@ export function App({
           key={`export-${saved.id}`}
           sessionId={saved.id}
           screenshots={state.counters.screenshots}
+          untitledBugs={state.bugs.filter(({ status }) => status === "draft").length}
           exporter={exporter}
           download={download}
+        />
+      )}
+      {saved && state.type === "session" && (
+        <SessionList
+          sessions={state.sessions}
+          shownId={saved.id}
+          busy={busy}
+          onOpen={(sessionId) => {
+            void monitor.select(sessionId);
+          }}
+          onDelete={(sessionId) => {
+            void change({ type: "delete-session", sessionId });
+          }}
         />
       )}
       <SettingsPanel editable={editable} currentSite={session?.site} />

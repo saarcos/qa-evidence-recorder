@@ -135,6 +135,10 @@ export function createSessionExporter({
       if (!session) throw new Error("The session no longer exists");
       if (session.status !== "stopped") throw new Error("Stop the session before exporting it");
 
+      if (bugs.some(({ status }) => status === "draft")) {
+        throw new Error("Add a title to every bug, or delete it, before exporting");
+      }
+
       const tokens: RecoverableToken[] = [...storedTokens];
       const knownTokens = new Map(tokens.map(({ id, value }) => [value, id]));
       const options = {

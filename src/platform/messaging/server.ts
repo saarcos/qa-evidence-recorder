@@ -1,6 +1,7 @@
 import type { Browser } from "wxt/browser";
 import type { BugDetails } from "@/core/model/bug";
 import type { CommandResult } from "@/core/model/session-command";
+import type { StepCorrection } from "@/core/model/step-correction";
 import { parseMessage, type Message, type PanelRequest } from "./contract";
 
 export type ServerRuntime = Pick<typeof Browser.runtime, "sendMessage"> & {
@@ -16,6 +17,15 @@ export interface RequestHandlers {
   markBug: () => Promise<CommandResult>;
   takeScreenshot: () => Promise<CommandResult>;
   saveBug: (sessionId: string, bugId: string, details: BugDetails) => Promise<CommandResult>;
+  deleteBug: (sessionId: string, bugId: string) => Promise<CommandResult>;
+  correctStep: (
+    sessionId: string,
+    stepId: string,
+    correction: StepCorrection,
+  ) => Promise<CommandResult>;
+  deleteStep: (sessionId: string, stepId: string) => Promise<CommandResult>;
+  deleteScreenshot: (sessionId: string, screenshotId: string) => Promise<CommandResult>;
+  deleteSession: (sessionId: string) => Promise<CommandResult>;
 }
 
 const isPanelClosed = (error: unknown) =>
@@ -40,6 +50,16 @@ async function handle(request: PanelRequest, handlers: RequestHandlers): Promise
       return handlers.takeScreenshot();
     case "save-bug":
       return handlers.saveBug(request.sessionId, request.bugId, request.details);
+    case "delete-bug":
+      return handlers.deleteBug(request.sessionId, request.bugId);
+    case "correct-step":
+      return handlers.correctStep(request.sessionId, request.stepId, request.correction);
+    case "delete-step":
+      return handlers.deleteStep(request.sessionId, request.stepId);
+    case "delete-screenshot":
+      return handlers.deleteScreenshot(request.sessionId, request.screenshotId);
+    case "delete-session":
+      return handlers.deleteSession(request.sessionId);
   }
 }
 
