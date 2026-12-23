@@ -6,6 +6,7 @@ import type { DebuggerPort, SecretVault, SettingsStore } from "@/application/por
 import { createSessionController } from "@/application/session-controller";
 import type { EventDraft } from "@/core/model/draft";
 import { DEFAULT_BUG_WINDOW, type Settings } from "@/core/model/settings";
+import { DEFAULT_TEMPLATE } from "@/core/model/ticket-template";
 import type { RecoverableToken } from "@/core/redaction/markers";
 import { createDatabaseConnection } from "@/platform/storage/database";
 import { createSessionStore } from "@/platform/storage/session-store";
@@ -31,6 +32,8 @@ export function memorySettings(saved: Partial<Settings> = {}): SettingsStore {
     buildRules: [],
     manualBuilds: {},
     redactionKeys: [],
+    ticketTemplates: [DEFAULT_TEMPLATE],
+    lastTemplateId: null,
     ...saved,
   };
   return {

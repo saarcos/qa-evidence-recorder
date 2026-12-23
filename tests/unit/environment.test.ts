@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_BUG_WINDOW, parseSettings } from "@/core/model/settings";
+import { DEFAULT_TEMPLATE } from "@/core/model/ticket-template";
 import { detectedBuild, endpointBuild, manualBuild } from "@/core/normalize/build";
 import { browserLabel, operatingSystemLabel } from "@/core/normalize/environment";
 import { createOwnTrafficFilter, OWN_SCRIPT_URL } from "@/platform/cdp/own-traffic";
@@ -60,11 +61,14 @@ describe("stored settings", () => {
       buildRules: [],
       manualBuilds: {},
       redactionKeys: [],
+      ticketTemplates: [DEFAULT_TEMPLATE],
+      lastTemplateId: null,
     });
   });
 
   it("drop what does not have the expected shape", () => {
     const valid = { site: "a.test", kind: "variable", path: "APP.version" };
+    const template = { id: "a", name: "Short", text: "{{title}}" };
     const parsed = parseSettings({
       buildRules: [
         valid,
@@ -75,12 +79,16 @@ describe("stored settings", () => {
       manualBuilds: { "a.test": "1", "b.test": 2 },
       redactionKeys: ["cedula", 7],
       bugWindow: { beforeSeconds: 60, afterSeconds: -1 },
+      ticketTemplates: [template, { ...template, text: " " }, { ...template, name: 7 }, null],
+      lastTemplateId: 7,
     });
     expect(parsed).toEqual({
       buildRules: [valid],
       manualBuilds: { "a.test": "1" },
       redactionKeys: ["cedula"],
       bugWindow: { beforeSeconds: 60, afterSeconds: 5 },
+      ticketTemplates: [template],
+      lastTemplateId: null,
     });
   });
 });

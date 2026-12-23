@@ -60,8 +60,17 @@ test("marks a bug, describes it and exports its screenshot", async ({
   await panel.getByLabel("Seconds before").fill("60");
   await button(panel, "Save seconds").click();
   await expect(button(panel, "Save seconds")).toBeDisabled();
+  await button(panel, "New template").click();
+  await panel.getByLabel("Template name").fill("Short");
+  await panel.getByLabel("Template text").fill("# {{title}}\n\n{{steps}}\n\n{{titel}}");
+  await expect(panel.getByRole("note")).toContainText("{{titel}}");
+  await button(panel, "Save template").click();
+  await expect(panel.getByRole("list", { name: "Ticket templates" })).toContainText("Short");
   await button(panel, "Back").click();
   await button(panel, "Export").click();
+  await expect(panel.getByRole("combobox", { name: "Ticket template" })).toHaveValue("default");
+  await panel.getByRole("combobox", { name: "Ticket template" }).selectOption("Short");
+  await expect(panel.getByRole("note").first()).toContainText("{{titel}}");
 
   const downloading = panel.waitForEvent("download");
   await button(panel, "Export .zip").click();
@@ -77,6 +86,10 @@ test("marks a bug, describes it and exports its screenshot", async ({
   expect(report).toMatch(/NETWORK {2}POST \/api\/orders -> 500 \(\d+ ms\)/);
   expect(report).toMatch(/BUG 01 {3}Payment fails/);
   expect(report.split("## Timeline")[1]).not.toContain("Failed to load resource");
+  const ticket = strFromU8(contentOf("/bugs/01-payment-fails/ticket.md"));
+  expect(ticket).toMatch(/^# Payment fails\n\n1\. `Navigate to http/);
+  expect(ticket).toContain('`Click button "Pay now"`');
+  expect(ticket.endsWith("\n\n{{titel}}\n")).toBe(true);
   expect(strFromU8(contentOf("/bugs/01-payment-fails/console.txt"))).toContain("TypeError");
   expect(JSON.parse(strFromU8(contentOf("session.json")))).toMatchObject({
     bugs: [{ title: "Payment fails", severity: "high", actual: "Nothing happens" }],
@@ -85,6 +98,10 @@ test("marks a bug, describes it and exports its screenshot", async ({
       { file: expect.stringMatching(/^screenshots\/01-/) as unknown },
     ],
   });
+  await panel.reload();
+  await button(panel, "Export").click();
+  await expect(panel.getByRole("combobox", { name: "Ticket template" })).toContainText("Short");
+  await expect(panel.getByRole("option", { name: "Short", selected: true })).toBeAttached();
 });
 
 test("saves a page message and takes the screenshot when it closes", async ({

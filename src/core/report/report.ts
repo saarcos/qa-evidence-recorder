@@ -9,7 +9,7 @@ import { elapsedTime } from "./elapsed-time";
 import { bugNumber, localDate, localTime } from "./file-names";
 import { codeBlock, codeSpan, escapedText, singleLine } from "./markdown";
 import { consoleMessages, summarize } from "./summary";
-import { aroundBug, repeatText, shortened, timeline, timelineLines } from "./timeline";
+import { aroundBug, repeatText, shortened, timeline, timelineLines, windowText } from "./timeline";
 
 export interface SavedImage {
   id: string;
@@ -101,7 +101,6 @@ export function sessionReport({
   const summary = summarize(session, events, entries, bugs);
   const rows = timeline({ session, events, entries, bugs });
   const elapsed = (at: number) => elapsedTime(at - startedAt);
-  const windowText = `${String(bugWindow.beforeSeconds)} s before to ${String(bugWindow.afterSeconds)} s after`;
   const severities = summary.bugsBySeverity.map(
     ({ severity, count }) => `${String(count)} ${severity}`,
   );
@@ -137,7 +136,7 @@ export function sessionReport({
         return text === undefined ? [] : [`**${label}**`, escapedText(text)];
       }),
       ...(image ? [`![Screenshot of bug ${bugNumber(index)}](${image.file})`] : []),
-      `**What happened around it** (${windowText})`,
+      `**What happened around it** (${windowText(bugWindow)})`,
       codeBlock(timelineLines(aroundBug(rows, bug.markedAt, bugWindow), startedAt)),
     ];
   };

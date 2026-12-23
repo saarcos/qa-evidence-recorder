@@ -592,6 +592,17 @@ textarea {
   resize: vertical;
 }
 
+textarea.template-text {
+  font: 12px/1.5 var(--mono);
+}
+
+.variables {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding-top: 6px;
+}
+
 ::placeholder {
   color: var(--muted);
   opacity: 1;

@@ -1,3 +1,10 @@
+import {
+  DEFAULT_TEMPLATE,
+  MAX_TEMPLATE_LENGTH,
+  MAX_TEMPLATE_NAME_LENGTH,
+  type TicketTemplate,
+} from "./ticket-template";
+
 export type BuildSource =
   | { kind: "selector"; selector: string }
   | { kind: "variable"; path: string }
@@ -15,6 +22,8 @@ export interface Settings {
   buildRules: BuildRule[];
   manualBuilds: Record<string, string>;
   redactionKeys: string[];
+  ticketTemplates: TicketTemplate[];
+  lastTemplateId: string | null;
 }
 
 export const MAX_WINDOW_SECONDS = 600;
@@ -56,8 +65,19 @@ function parseBugWindow(value: unknown): BugWindow {
   };
 }
 
+const isTextUpTo = (value: unknown, limit: number): value is string =>
+  typeof value === "string" && value.trim() !== "" && value.length <= limit;
+
+function parseTemplate(value: unknown): TicketTemplate | null {
+  if (!isRecord(value)) return null;
+  const { id, name, text } = value;
+  if (typeof id !== "string" || !isTextUpTo(name, MAX_TEMPLATE_NAME_LENGTH)) return null;
+  return isTextUpTo(text, MAX_TEMPLATE_LENGTH) ? { id, name, text } : null;
+}
+
 export function parseSettings(stored: Partial<Record<keyof Settings, unknown>>): Settings {
   const manualBuilds = isRecord(stored.manualBuilds) ? stored.manualBuilds : {};
+  const templates = listOf(stored.ticketTemplates).flatMap((saved) => parseTemplate(saved) ?? []);
   return {
     bugWindow: parseBugWindow(stored.bugWindow),
     buildRules: listOf(stored.buildRules).flatMap((rule) => parseBuildRule(rule) ?? []),
@@ -67,5 +87,7 @@ export function parseSettings(stored: Partial<Record<keyof Settings, unknown>>):
       ),
     ),
     redactionKeys: listOf(stored.redactionKeys).filter((key) => typeof key === "string"),
+    ticketTemplates: templates.length > 0 ? templates : [DEFAULT_TEMPLATE],
+    lastTemplateId: typeof stored.lastTemplateId === "string" ? stored.lastTemplateId : null,
   };
 }

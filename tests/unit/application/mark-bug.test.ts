@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createSessionExporter } from "@/application/export-session";
 import { countUntitledBugs } from "@/application/untitled-bugs";
+import { DEFAULT_TEMPLATE } from "@/core/model/ticket-template";
 import type { EventDraft } from "@/core/model/draft";
 import { strFromU8, unzipSync } from "fflate";
 import { memorySettings, setup } from "./setup";
@@ -186,13 +187,21 @@ it("exports bugs and loose screenshots", async () => {
     creator: { name: "Recorder", version: "1.0" },
     settings: memorySettings(),
   });
-  const { content } = await exporter.exportSession({ sessionId: id, har: "redacted" });
+  const { content } = await exporter.exportSession({
+    sessionId: id,
+    har: "redacted",
+    templateId: DEFAULT_TEMPLATE.id,
+  });
   const files = unzipSync(content);
   const images = Object.keys(files).filter((path) => path.endsWith(".png"));
   expect(images).toEqual([
     expect.stringMatching(/\/bugs\/01-login-fails-with-password-redacted\/screenshot\.png$/),
     expect.stringMatching(/\/screenshots\/01-\d{6}\.png$/),
   ]);
+  const ticket = files[images[0]?.replace("screenshot.png", "ticket.md") ?? ""];
+  const ticketText = strFromU8(ticket ?? new Uint8Array());
+  expect(ticketText).toContain("**Title:** Login fails with password=[REDACTED]\n");
+  expect(ticketText).toContain("- `screenshot.png`\n- `report.md`\n- `network.har`\n");
   const session = Object.entries(files).find(([path]) => path.endsWith("session.json"));
   const text = strFromU8(session?.[1] ?? new Uint8Array());
   expect(text).not.toContain("hunter2");

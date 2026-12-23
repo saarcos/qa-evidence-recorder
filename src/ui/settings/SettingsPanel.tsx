@@ -2,6 +2,7 @@ import { ScreenBar } from "../components/ScreenBar";
 import { BugWindowFields } from "./BugWindowFields";
 import { BuildRules } from "./BuildRules";
 import { RedactionKeys } from "./RedactionKeys";
+import { TemplateEditor } from "./TemplateEditor";
 import type { EditableSettings } from "./use-settings";
 
 interface SettingsPanelProps {
@@ -35,6 +36,12 @@ export function SettingsPanel({ editable, currentSite, onBack }: SettingsPanelPr
               keys={settings.redactionKeys}
               onChange={(redactionKeys) => {
                 void save({ redactionKeys });
+              }}
+            />
+            <TemplateEditor
+              templates={settings.ticketTemplates}
+              onChange={(ticketTemplates) => {
+                void save({ ticketTemplates });
               }}
             />
             <BugWindowFields
