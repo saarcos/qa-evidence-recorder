@@ -8,6 +8,12 @@ export function errorMessage(error: CommandError): string {
       return "A session is already being recorded. Stop it before starting another one.";
     case "session-missing":
       return "This session no longer exists.";
+    case "bug-missing":
+      return "This bug no longer exists.";
+    case "not-recording":
+      return "Nothing is being recorded right now.";
+    case "screenshot-failed":
+      return "Chrome could not take the screenshot. If the page is showing a message, close it and try again.";
     case "invalid-transition":
       return "That action is not available in the current state of the session.";
     case "connection-failed":

@@ -1,3 +1,4 @@
+import type { Bug } from "@/core/model/bug";
 import type { Session } from "@/core/model/session";
 import type { CommandError, CommandResult } from "@/core/model/session-command";
 import type { RecentActions, SessionCounters, SessionStore } from "./ports";
@@ -5,7 +6,13 @@ import type { RecentActions, SessionCounters, SessionStore } from "./ports";
 export type MonitorState =
   | { type: "loading" }
   | { type: "empty" }
-  | { type: "session"; session: Session; counters: SessionCounters; actions: RecentActions }
+  | {
+      type: "session";
+      session: Session;
+      counters: SessionCounters;
+      actions: RecentActions;
+      bugs: Bug[];
+    }
   | { type: "failed"; error: CommandError };
 
 export interface SessionMonitor {
@@ -16,7 +23,7 @@ export interface SessionMonitor {
 }
 
 interface MonitorDependencies {
-  store: Pick<SessionStore, "sessions" | "counters" | "recentActions">;
+  store: Pick<SessionStore, "sessions" | "counters" | "recentActions" | "bugs">;
   sync: () => Promise<CommandResult>;
   onSessionChanged: (listener: () => void) => void;
 }
@@ -42,11 +49,12 @@ export function createSessionMonitor({
     try {
       const [session] = await store.sessions();
       if (!session) return { type: "empty" };
-      const [counters, actions] = await Promise.all([
+      const [counters, actions, bugs] = await Promise.all([
         store.counters(session.id),
         store.recentActions(session.id, RECENT_ACTIONS),
+        store.bugs(session.id),
       ]);
-      return { type: "session", session, counters, actions };
+      return { type: "session", session, counters, actions, bugs };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       return { type: "failed", error: { type: "unexpected", message } };

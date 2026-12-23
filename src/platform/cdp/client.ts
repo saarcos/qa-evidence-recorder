@@ -14,8 +14,12 @@ import { createNavigationObserver } from "./main-frame";
 import { observationsFrom } from "./observations";
 import { createOwnTrafficFilter } from "./own-traffic";
 import { installRecorder } from "./recorder";
+import { captureScreenshot } from "./screenshot";
 
-export type DebuggerApi = Pick<typeof Browser.debugger, "attach" | "detach" | "sendCommand"> & {
+export type DebuggerApi = Pick<
+  typeof Browser.debugger,
+  "attach" | "detach" | "sendCommand" | "getTargets"
+> & {
   onDetach: Pick<typeof Browser.debugger.onDetach, "addListener">;
   onEvent: Pick<typeof Browser.debugger.onEvent, "addListener">;
 };
@@ -171,6 +175,15 @@ export function createCdpClient({
     pageEnvironment: (tabId) => pageEnvironment(send, tabId),
 
     readBuild: (tabId, source) => readBuild(send, tabId, source),
+
+    async pageUrl(tabId) {
+      const targets = await withTimeout("getTargets", timeoutMs, api.getTargets());
+      const target = targets.find((candidate) => candidate.tabId === tabId);
+      if (!target) throw new Error("The tab is no longer open");
+      return target.url;
+    },
+
+    captureScreenshot: (tabId) => captureScreenshot(send, tabId),
 
     requestBody: (tabId, request) => readRequestBody(send, { tabId }, request),
 

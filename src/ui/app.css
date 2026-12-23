@@ -90,6 +90,7 @@ button {
 }
 
 button.stop,
+button.take-screenshot,
 button.secondary {
   background: transparent;
   color: var(--accent);
@@ -151,6 +152,7 @@ button:focus-visible {
 }
 
 .warning {
+  margin: 0 0 16px;
   padding: 12px;
   border: 1px solid var(--warning);
   border-radius: 8px;
@@ -175,6 +177,7 @@ button:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.bugs,
 .tested,
 .settings {
   margin-top: 24px;
@@ -182,6 +185,7 @@ button:focus-visible {
   border-top: 1px solid var(--border);
 }
 
+.bugs h3,
 .tested h3,
 .settings h3 {
   margin: 0 0 4px;
@@ -218,7 +222,8 @@ button:focus-visible {
 }
 
 .fields input,
-.fields select {
+.fields select,
+.fields textarea {
   box-sizing: border-box;
   width: 100%;
   padding: 8px;
@@ -247,4 +252,28 @@ button:focus-visible {
 .entries button {
   flex: none;
   padding: 4px 12px;
+}
+
+.bugs .fields {
+  margin: 12px 0;
+}
+
+.bugs textarea {
+  resize: vertical;
+}
+
+.bugs details[open] summary {
+  margin-bottom: 12px;
+}
+
+.bugs img {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.fields[hidden] {
+  display: none;
 }

@@ -17,7 +17,7 @@ Extensión de Chrome (Manifest V3) para QA manual. El tester inicia una sesión,
 
 1. El usuario abre el panel lateral en la pestaña que va a probar y pulsa **Start**.
 2. Prueba la app. La extensión registra pasos, navegación, consola y red.
-3. Cuando ve un error, pulsa **Mark bug** o `Alt+Shift+B`. La captura se toma en ese instante, antes de mostrar cualquier formulario.
+3. Cuando ve un error, pulsa **Mark bug** o `Alt+Shift+M`. La captura se toma en ese instante, antes de mostrar cualquier formulario.
 4. Escribe el título. Summary, actual, expected y acceptance criteria se pueden completar en el momento o al final.
 5. Pulsa **Stop**, revisa los bugs y pulsa **Export**. Se descarga el .zip.
 
@@ -187,14 +187,15 @@ qa-session-2026-12-22-1430/
 ├── console.json           log completo
 ├── network.har            network.UNREDACTED.har si se eligió con tokens reales
 ├── video.mp4              después del MVP
-└── bugs/
-    └── 01-payment-fails/
-        ├── ticket.md
-        ├── prompt.md
-        ├── console.txt    solo la ventana del error
-        ├── scripts/       01-script.js y su resultado, si hubo
-        ├── screenshot.png
-        └── screenshot-annotated.png   después del MVP
+├── bugs/
+│   └── 01-payment-fails/
+│       ├── ticket.md
+│       ├── prompt.md
+│       ├── console.txt    solo la ventana del error
+│       ├── scripts/       01-script.js y su resultado, si hubo
+│       ├── screenshot.png
+│       └── screenshot-annotated.png   después del MVP
+└── screenshots/           capturas sueltas, numeradas y con su hora
 ```
 
 Ejemplo de línea de tiempo en `report.md`:
@@ -428,6 +429,8 @@ interface Bug {
   status: "draft" | "ready";
   markedAt: number;
   url: string;
+  capture: "pending" | "taken" | "failed";
+  dialogMessage?: string;
   title: string;
   summary?: string;
   actual?: string;
@@ -541,6 +544,8 @@ Pruebas con extensiones mínimas en Chrome for Testing 159 sobre Linux. F12 tamb
 | `returnByValue` con `window` | Falla. Necesita descripción de texto como alternativa |
 | Tamaño de la ventana al conectar | La barra de aviso lo reduce unos 150 ms después de conectar, no al instante. Se espera a que deje de cambiar, con un límite de 1 s |
 | `fetch` desde un mundo aislado | Aparece en `Network`, y sus fallos en `Log`. Se reconoce por el `sourceURL` del script y se descarta |
+| `Alt+Shift+B` como atajo sugerido | Chrome lo reserva y deja el comando sin tecla. `Alt+Shift+M` se asigna y llega también con un `alert` abierto (comprobado en Linux) |
+| `Page.captureScreenshot` con otra pestaña delante | Funciona. Captura la pestaña grabada en unos 30 ms |
 | CSP de la página en un mundo aislado | También bloquea el `fetch` de la extensión. En ese caso la regla no da valor y se usa el `<meta>` |
 
 ### 6.2 Trampas técnicas
@@ -942,27 +947,36 @@ El recorder se prueba en Chromium y no con un DOM simulado: así no hace falta o
 
 #### T-13: Marcar bug y capturar
 
+**Estado:** hecho el 2026-12-22
+
 **Depende de:** T-09
 
-**Qué se construye.** Botón y atajo `Alt+Shift+B`. Primero la hora y la captura, después el formulario.
+**Qué se construye.** Botón y atajo `Alt+Shift+M`. Primero la hora y la captura, después el formulario.
 
 **Archivos esperados**
 
 - `src/application/mark-bug.ts`
 - `src/platform/cdp/screenshot.ts`
+- `src/platform/browser/mark-bug-shortcut.ts`
+- `src/platform/browser/badge.ts`
+- `src/core/report/file-names.ts`
+- `src/application/untitled-bugs.ts`
+- `src/ui/bugs/BugsPanel.tsx`
 - `src/ui/bugs/BugForm.tsx`
+- `src/ui/bugs/ScreenshotPreview.tsx`
 - `tests/unit/application/mark-bug.test.ts`
+- `tests/e2e/bugs.spec.ts`
 
 **Resultado final.** Un bug con captura del instante exacto, aunque el título se escriba después.
 
 **Criterios de aceptación**
 
-- [ ] El bug existe como `draft` antes de mostrar el formulario.
-- [ ] Con el panel cerrado, el atajo guarda el bug y avisa en el ícono.
-- [ ] Si la captura falla, el bug se guarda igual y lo indica.
-- [ ] Se pueden tomar capturas sueltas.
-- [ ] Con un `alert` abierto, el bug guarda el texto del diálogo y la captura se toma al cerrarlo.
-- [ ] La pantalla de exportación avisa que la censura no cubre las capturas.
+- [x] El bug existe como `draft` antes de mostrar el formulario.
+- [x] Con el panel cerrado, el atajo guarda el bug y avisa en el ícono.
+- [x] Si la captura falla, el bug se guarda igual y lo indica.
+- [x] Se pueden tomar capturas sueltas.
+- [x] Con un `alert` abierto, el bug guarda el texto del diálogo y la captura se toma al cerrarlo.
+- [x] La pantalla de exportación avisa que la censura no cubre las capturas.
 
 #### T-14: Revisión de la sesión
 
@@ -1247,6 +1261,10 @@ No se empiezan sin aprobación de Sebastián. Se detallan cuando toque.
 - **Tipos de CDP:** los oficiales de `devtools-protocol`, elegidos por Sebastián el 2026-12-22 frente a escribirlos a mano. ESLint impide usarlos fuera de A9.
 - **Pruebas del almacenamiento:** base simulada con `fake-indexeddb`, elegida por Sebastián el 2026-12-22.
 - **Versión manual:** se sugiere la última usada en ese dominio y se confirma en cada sesión, elegido por Sebastián el 2026-12-22 para no reportar una versión desactualizada.
+- **Tecla del atajo:** `Alt+Shift+M`. La prevista, `Alt+Shift+B`, está reservada por Chrome. Se puede cambiar en `chrome://extensions/shortcuts`, y el panel muestra la que esté activa.
+- **Aviso en el ícono:** cuenta los bugs sin título de la última sesión. Un `!` indica que el atajo no guardó nada, por ejemplo porque no hay una sesión activa.
+- **Bug con la grabación interrumpida:** se permite, sin captura y con la última URL registrada, porque una pestaña que se cierra sola puede ser el bug.
+- **Capturas en el zip:** entran desde T-13 en PNG, y sus datos van en `session.json`. `ticket.md` y el reporte llegan en sus tickets.
 - **Atajo con el panel cerrado:** guarda el bug sin abrir el panel, para no alterar la captura.
 - **Herramienta de build:** WXT, elegida por Sebastián el 2026-12-22 frente a CRXJS y Vite sin plugin. Sus convenciones documentadas dejan menos espacio para improvisar la estructura. Aún no llega a 1.0, así que su versión se fija y se actualiza a propósito.
 - **Censura:** en disco siempre censurado, tokens reales solo en memoria y elección al exportar el HAR. Las contraseñas se censuran siempre. Elegida por Sebastián el 2026-12-22 porque un HAR sin tokens no permite repetir los requests, y guardar secretos en disco no era aceptable.

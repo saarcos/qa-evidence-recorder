@@ -55,6 +55,10 @@ function fakeConnection() {
     identifyPage: () => Promise.reject(new Error("Not described")),
     pageEnvironment: () => Promise.reject(new Error("Not described")),
     readBuild: () => Promise.resolve(null),
+    pageUrl: vi.fn<DebuggerPort["pageUrl"]>(() => Promise.resolve("https://a.test/cart")),
+    captureScreenshot: vi.fn<DebuggerPort["captureScreenshot"]>(() =>
+      Promise.resolve(new Blob(["image"], { type: "image/png" })),
+    ),
     requestBody: vi.fn<DebuggerPort["requestBody"]>(unavailableBody),
     responseBody: vi.fn<DebuggerPort["responseBody"]>(unavailableBody),
     onDisconnected: () => undefined,

@@ -35,6 +35,9 @@ function setup() {
     reconnect: vi.fn<RequestHandlers["reconnect"]>(() => Promise.resolve({ ok: true })),
     stop: vi.fn<RequestHandlers["stop"]>(() => Promise.resolve({ ok: true })),
     setBuild: vi.fn<RequestHandlers["setBuild"]>(() => Promise.resolve({ ok: true })),
+    markBug: vi.fn<RequestHandlers["markBug"]>(() => Promise.resolve({ ok: true })),
+    takeScreenshot: vi.fn<RequestHandlers["takeScreenshot"]>(() => Promise.resolve({ ok: true })),
+    saveBug: vi.fn<RequestHandlers["saveBug"]>(() => Promise.resolve({ ok: true })),
   };
   serveRequests(runtime, handlers);
   return { runtime, handlers, client: createSessionClient(runtime) };
@@ -46,6 +49,14 @@ describe("commands", () => {
     expect(await client.send({ type: "start", tabId: 7 })).toEqual({ ok: true });
     expect(await client.send({ type: "reconnect", tabId: 8 })).toEqual({ ok: true });
     expect(await client.send({ type: "stop" })).toEqual({ ok: true });
+    expect(await client.send({ type: "mark-bug" })).toEqual({ ok: true });
+    expect(await client.send({ type: "take-screenshot" })).toEqual({ ok: true });
+    const details = { title: "Payment fails", severity: "high" } as const;
+    const save = { type: "save-bug", sessionId: "a", bugId: "b", details } as const;
+    expect(await client.send(save)).toEqual({ ok: true });
+    expect(handlers.markBug).toHaveBeenCalledOnce();
+    expect(handlers.takeScreenshot).toHaveBeenCalledOnce();
+    expect(handlers.saveBug).toHaveBeenCalledWith("a", "b", details);
     expect(await client.sync()).toEqual({ ok: true });
     expect(handlers.start).toHaveBeenCalledWith(7);
     expect(handlers.reconnect).toHaveBeenCalledWith(8);

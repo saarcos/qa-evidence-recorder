@@ -1,15 +1,11 @@
 import type { SessionStore, TesterAction } from "@/application/ports";
+import type { SessionEvent } from "@/core/model/events";
 import type { NetworkEntry } from "@/core/model/network";
 import type { Redacted } from "@/core/redaction/redact";
 import type { DatabaseConnection } from "./database";
 import type { EvidenceSchema } from "./migrations";
 
-const EVIDENCE_STORES = [
-  "events",
-  "networkEntries",
-  "bugs",
-  "screenshots",
-] as const;
+const EVIDENCE_STORES = ["events", "networkEntries", "bugs", "screenshots"] as const;
 const ALL_STORES = ["sessions", ...EVIDENCE_STORES] as const;
 
 const FIRST_ERROR_STATUS = 400;
@@ -17,15 +13,12 @@ const FIRST_ERROR_STATUS = 400;
 const inSession = (sessionId: string) =>
   IDBKeyRange.bound([sessionId, -Infinity], [sessionId, Infinity]);
 
+const ofType = (sessionId: string, type: SessionEvent["type"]) =>
+  IDBKeyRange.bound([sessionId, type, -Infinity], [sessionId, type, Infinity]);
+
 export function createSessionStore(connect: DatabaseConnection): SessionStore {
   return {
-    async save({
-      session,
-      events = [],
-      networkEntries = [],
-      bugs = [],
-      screenshots = [],
-    }) {
+    async save({ session, events = [], networkEntries = [], bugs = [], screenshots = [] }) {
       const database = await connect();
       const transaction = database.transaction(ALL_STORES, "readwrite");
       const put = async <Name extends (typeof ALL_STORES)[number]>(
@@ -44,24 +37,16 @@ export function createSessionStore(connect: DatabaseConnection): SessionStore {
         abortIfActive(transaction);
         throw error;
       });
-      const [written, committed] = await Promise.allSettled([
-        writes,
-        transaction.done,
-      ]);
+      const [written, committed] = await Promise.allSettled([writes, transaction.done]);
       if (written.status === "rejected") throw written.reason;
       if (committed.status === "rejected") throw committed.reason;
     },
 
     async deleteSession(sessionId) {
-      const transaction = (await connect()).transaction(
-        ALL_STORES,
-        "readwrite",
-      );
+      const transaction = (await connect()).transaction(ALL_STORES, "readwrite");
       const deletions = EVIDENCE_STORES.map(async (name) => {
         const store = transaction.objectStore(name);
-        const keys = await store
-          .index("bySession")
-          .getAllKeys(inSession(sessionId));
+        const keys = await store.index("bySession").getAllKeys(inSession(sessionId));
         await Promise.all(keys.map((key) => store.delete(key)));
       });
       await Promise.all([
@@ -71,8 +56,7 @@ export function createSessionStore(connect: DatabaseConnection): SessionStore {
       ]);
     },
 
-    session: async (sessionId) =>
-      (await (await connect()).get("sessions", sessionId)) ?? null,
+    session: async (sessionId) => (await (await connect()).get("sessions", sessionId)) ?? null,
 
     async sessions() {
       const sessions = await (await connect()).getAll("sessions");
@@ -80,23 +64,13 @@ export function createSessionStore(connect: DatabaseConnection): SessionStore {
     },
 
     events: async (sessionId) =>
-      (await connect()).getAllFromIndex(
-        "events",
-        "bySession",
-        inSession(sessionId),
-      ),
+      (await connect()).getAllFromIndex("events", "bySession", inSession(sessionId)),
 
     networkEntries: async (sessionId) =>
-      (await connect()).getAllFromIndex(
-        "networkEntries",
-        "bySession",
-        inSession(sessionId),
-      ),
+      (await connect()).getAllFromIndex("networkEntries", "bySession", inSession(sessionId)),
 
     async latestNetworkEntry(sessionId, requestId) {
-      const index = (await connect())
-        .transaction("networkEntries")
-        .store.index("byRequest");
+      const index = (await connect()).transaction("networkEntries").store.index("byRequest");
       const hops = IDBKeyRange.bound(
         [sessionId, requestId, -Infinity],
         [sessionId, requestId, Infinity],
@@ -105,40 +79,36 @@ export function createSessionStore(connect: DatabaseConnection): SessionStore {
     },
 
     bugs: async (sessionId) =>
-      (await connect()).getAllFromIndex(
-        "bugs",
-        "bySession",
-        inSession(sessionId),
-      ),
+      (await connect()).getAllFromIndex("bugs", "bySession", inSession(sessionId)),
 
     screenshots: async (sessionId) =>
-      (await connect()).getAllFromIndex(
-        "screenshots",
-        "bySession",
-        inSession(sessionId),
-      ),
+      (await connect()).getAllFromIndex("screenshots", "bySession", inSession(sessionId)),
+
+    screenshot: async (screenshotId) =>
+      (await (await connect()).get("screenshots", screenshotId)) ?? null,
+
+    async latestEvent<Type extends SessionEvent["type"]>(sessionId: string, type: Type) {
+      const index = (await connect()).transaction("events").store.index("byType");
+      const cursor = await index.openCursor(ofType(sessionId, type), "prev");
+      return (cursor?.value as Extract<SessionEvent, { type: Type }> | undefined) ?? null;
+    },
 
     async lastSeq(sessionId) {
-      const transaction = (await connect()).transaction([
-        "events",
-        "networkEntries",
-      ]);
+      const transaction = (await connect()).transaction(["events", "networkEntries"]);
       const range = inSession(sessionId);
       const [event, entry] = await Promise.all([
-        transaction
-          .objectStore("events")
-          .index("bySession")
-          .openCursor(range, "prev"),
-        transaction
-          .objectStore("networkEntries")
-          .index("bySession")
-          .openCursor(range, "prev"),
+        transaction.objectStore("events").index("bySession").openCursor(range, "prev"),
+        transaction.objectStore("networkEntries").index("bySession").openCursor(range, "prev"),
       ]);
       return Math.max(event?.value.seq ?? 0, entry?.value.seq ?? 0);
     },
 
     async counters(sessionId) {
-      const transaction = (await connect()).transaction(["events", "networkEntries"]);
+      const transaction = (await connect()).transaction([
+        "events",
+        "networkEntries",
+        "screenshots",
+      ]);
       const byLevel = transaction.objectStore("events").index("byLevel");
       const entries = transaction.objectStore("networkEntries");
       const withErrorStatus = (state: NetworkEntry["state"]) =>
@@ -147,26 +117,29 @@ export function createSessionStore(connect: DatabaseConnection): SessionStore {
           .count(
             IDBKeyRange.bound([sessionId, state, FIRST_ERROR_STATUS], [sessionId, state, Infinity]),
           );
-      const [consoleMessages, consoleErrors, requests, ...failures] = await Promise.all([
-        byLevel.count(IDBKeyRange.bound([sessionId], [sessionId, []])),
-        byLevel.count([sessionId, "error"]),
-        entries.index("bySession").count(inSession(sessionId)),
-        entries.index("byState").count([sessionId, "failed"]),
-        withErrorStatus("pending"),
-        withErrorStatus("finished"),
-      ]);
+      const [consoleMessages, consoleErrors, requests, screenshots, ...failures] =
+        await Promise.all([
+          byLevel.count(IDBKeyRange.bound([sessionId], [sessionId, []])),
+          byLevel.count([sessionId, "error"]),
+          entries.index("bySession").count(inSession(sessionId)),
+          transaction.objectStore("screenshots").index("bySession").count(inSession(sessionId)),
+          entries.index("byState").count([sessionId, "failed"]),
+          withErrorStatus("pending"),
+          withErrorStatus("finished"),
+        ]);
       return {
         consoleMessages,
         consoleErrors,
         requests,
         failedRequests: failures.reduce((total, count) => total + count, 0),
+        screenshots,
       };
     },
 
     async recentActions(sessionId, limit) {
       const index = (await connect()).transaction("events").store.index("byType");
       const latestOf = async (type: TesterAction["type"]) => {
-        const range = IDBKeyRange.bound([sessionId, type, -Infinity], [sessionId, type, Infinity]);
+        const range = ofType(sessionId, type);
         const total = await index.count(range);
         const found: TesterAction[] = [];
         let cursor = await index.openCursor(range, "prev");
@@ -179,9 +152,7 @@ export function createSessionStore(connect: DatabaseConnection): SessionStore {
       const [steps, navigations] = await Promise.all([latestOf("step"), latestOf("navigation")]);
       return {
         total: steps.total + navigations.total,
-        latest: [...steps.found, ...navigations.found]
-          .sort((a, b) => a.seq - b.seq)
-          .slice(-limit),
+        latest: [...steps.found, ...navigations.found].sort((a, b) => a.seq - b.seq).slice(-limit),
       };
     },
   };
@@ -191,7 +162,6 @@ function abortIfActive(transaction: { abort: () => void }): void {
   try {
     transaction.abort();
   } catch (error) {
-    if (!(error instanceof DOMException && error.name === "InvalidStateError"))
-      throw error;
+    if (!(error instanceof DOMException && error.name === "InvalidStateError")) throw error;
   }
 }

@@ -5,6 +5,7 @@ import { createSessionExporter } from "@/application/export-session";
 import { createSessionMonitor } from "@/application/session-monitor";
 import { activeTabId } from "@/platform/browser/active-tab";
 import { downloadZip } from "@/platform/browser/download";
+import { markBugShortcut } from "@/platform/browser/mark-bug-shortcut";
 import { createSettingsStore } from "@/platform/browser/settings";
 import { createSessionClient } from "@/platform/messaging/client";
 import { createDatabaseConnection } from "@/platform/storage/database";
@@ -40,6 +41,8 @@ createRoot(container).render(
       activeTabId={activeTabId}
       exporter={exporter}
       settings={settings}
+      markBugShortcut={markBugShortcut}
+      screenshot={store.screenshot}
       download={downloadZip}
     />
   </StrictMode>,

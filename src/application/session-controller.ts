@@ -1,4 +1,5 @@
-import type { DialogEvent, GapEvent, GapReason, SessionEvent } from "@/core/model/events";
+import type { BugDetails } from "@/core/model/bug";
+import type { GapEvent, GapReason, SessionEvent } from "@/core/model/events";
 import {
   transition,
   type Session,
@@ -6,11 +7,12 @@ import {
   type SessionStatus,
   type UncapturedChannel,
 } from "@/core/model/session";
-import type { SessionError } from "@/core/model/session-command";
+import type { CommandResult, SessionError } from "@/core/model/session-command";
 import { manualBuild } from "@/core/normalize/build";
 import { deleteSession } from "./delete-session";
 import type { SessionDescriber } from "./describe-session";
 import type { EventPipeline, EvidenceWrite } from "./event-pipeline";
+import { createBugMarker } from "./mark-bug";
 import { createNetworkRecorder } from "./network-recorder";
 import {
   RestrictedPageError,
@@ -30,6 +32,9 @@ export interface SessionController {
   stop: () => Promise<SessionResult>;
   reconnect: (tabId: number) => Promise<SessionResult>;
   setBuild: (sessionId: string, value: string) => Promise<SessionResult>;
+  markBug: () => Promise<CommandResult>;
+  takeScreenshot: () => Promise<CommandResult>;
+  saveBug: (sessionId: string, bugId: string, details: BugDetails) => Promise<CommandResult>;
   recover: () => Promise<void>;
   capture: (observed: TabObservation) => Promise<void>;
   handleDisconnection: (disconnection: Disconnection) => Promise<void>;
@@ -45,6 +50,7 @@ interface ControllerDependencies {
 }
 
 const SCHEMA_VERSION = 1;
+const NOT_RECORDING: CommandResult = { ok: false, error: { type: "not-recording" } };
 
 export function createSessionController({
   connection,
@@ -56,6 +62,7 @@ export function createSessionController({
 }: ControllerDependencies): SessionController {
   const inOrder = createSerialQueue();
   const network = createNetworkRecorder({ connection, store, pipeline });
+  const bugs = createBugMarker({ connection, store, pipeline, clock });
 
   let cached: Session | null = null;
   let replayedUntil = 0;
@@ -92,6 +99,7 @@ export function createSessionController({
     if (!next.ok) return;
     const tabId = reason === "tab-closed" ? null : session.tabId;
     await save({ ...next.session, tabId }, { drafts: [{ type: "gap", at: clock.now(), reason }] });
+    await bugs.abandonCaptures(session.id);
   }
 
   async function noteUncapturedChannel(session: Session, channel: UncapturedChannel) {
@@ -122,9 +130,7 @@ export function createSessionController({
 
   async function closeDialog(sessionId: string, accepted: boolean): Promise<void> {
     await pipeline.write(sessionId, {});
-    const dialog = (await store.events(sessionId)).findLast(
-      (event): event is DialogEvent => event.type === "dialog",
-    );
+    const dialog = await store.latestEvent(sessionId, "dialog");
     if (!dialog || dialog.accepted !== undefined) return;
     await pipeline.write(sessionId, { updatedEvents: [{ ...dialog, accepted }] });
   }
@@ -170,6 +176,7 @@ export function createSessionController({
         if (!session) return invalid("idle", "stop");
         const stopped = advance(session, "stop");
         if (!stopped.ok) return stopped;
+        await bugs.finishCaptures(session.id);
         const ended = { ...stopped.session, endedAt: clock.now() };
         await save(ended);
         await network.forget();
@@ -210,6 +217,24 @@ export function createSessionController({
         return { ok: true, session: described };
       }),
 
+    markBug() {
+      const markedAt = clock.now();
+      return inOrder<CommandResult>(async () => {
+        const session = await activeSession();
+        if (!session || session.status === "starting") return NOT_RECORDING;
+        await bugs.mark(session, markedAt);
+        return { ok: true };
+      });
+    },
+
+    async takeScreenshot() {
+      const session = await inOrder(activeSession);
+      if (session?.status !== "recording") return NOT_RECORDING;
+      return bugs.takeScreenshot(session);
+    },
+
+    saveBug: (sessionId, bugId, details) => bugs.saveDetails(sessionId, bugId, details),
+
     async recover() {
       await inOrder(async () => {
         const session = await activeSession();
@@ -220,7 +245,10 @@ export function createSessionController({
           await discard(session);
           return;
         }
-        if (tabId !== null && (await connection.isConnected(tabId))) return;
+        if (tabId !== null && (await connection.isConnected(tabId))) {
+          await bugs.resumeCaptures(session);
+          return;
+        }
         await interrupt(session, "worker-restarted");
       });
       void inOrder(activeSession).then(describeIfNeeded);
@@ -243,6 +271,7 @@ export function createSessionController({
           return;
         case "dialog-closed":
           await closeDialog(sessionId, observation.accepted);
+          await bugs.resumeCaptures({ id: sessionId, tabId });
           return;
         case "network":
           await network.record({ sessionId, tabId }, observation.signal);

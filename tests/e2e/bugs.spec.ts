@@ -1,0 +1,152 @@
+import { readFile } from "node:fs/promises";
+import type { Dialog, Page, Worker } from "@playwright/test";
+import { strFromU8, unzipSync } from "fflate";
+import type { browser } from "wxt/browser";
+import { expect, test, type Recorder } from "./session-fixture.ts";
+
+declare const chrome: typeof browser;
+
+const button = (panel: Page, name: string) => panel.getByRole("button", { name, exact: true });
+const preview = (panel: Page) => panel.getByRole("img", { name: "Page when the bug was marked" });
+
+async function startRecording(panel: Page, recorder: Recorder, url: string) {
+  const { page } = await recorder.openTab(url);
+  await button(panel, "Start").click();
+  await expect(panel.getByRole("status")).toHaveText("Recording");
+  const [session] = await recorder.sessions();
+  return { page, sessionId: session?.id ?? "" };
+}
+
+const badge = (worker: Worker) => worker.evaluate(() => chrome.action.getBadgeText({}));
+
+test("marks a bug, describes it and exports its screenshot", async ({
+  panel,
+  recorder,
+  serviceWorker,
+  shop,
+}) => {
+  const { page, sessionId } = await startRecording(panel, recorder, `${shop.shopUrl}/checkout`);
+  const size = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  await panel.bringToFront();
+  await button(panel, "Mark bug").click();
+  await expect(preview(panel)).toBeVisible();
+  await expect
+    .poll(() => preview(panel).evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBe(size.width);
+  expect(await recorder.bugs(sessionId)).toMatchObject([
+    { status: "draft", url: `${shop.shopUrl}/checkout`, capture: "taken" },
+  ]);
+  await expect.poll(() => badge(serviceWorker)).toBe("1");
+
+  await panel.getByLabel("Title").fill("Payment fails");
+  await panel.getByLabel("Severity").selectOption("high");
+  await panel.getByText("More details (optional)").click();
+  await panel.getByLabel("Actual result").fill("Nothing happens");
+  await button(panel, "Save bug").click();
+  await expect(panel.getByRole("list", { name: "Saved bugs" })).toContainText("1. Payment fails");
+  await expect.poll(() => badge(serviceWorker)).toBe("");
+
+  await button(panel, "Screenshot").click();
+  await expect(panel.getByText("2 screenshots saved")).toBeVisible();
+  await button(panel, "Stop").click();
+  await expect(panel.getByRole("note")).toContainText("Screenshots are exported exactly");
+
+  const downloading = panel.waitForEvent("download");
+  await button(panel, "Export").click();
+  const files = unzipSync(await readFile(await (await downloading).path()));
+  const contentOf = (ending: string) =>
+    Object.entries(files).find(([path]) => path.endsWith(ending))?.[1] ?? new Uint8Array();
+  const png = contentOf("/bugs/01-payment-fails/screenshot.png");
+  expect(strFromU8(png.slice(1, 4))).toBe("PNG");
+  expect(JSON.parse(strFromU8(contentOf("session.json")))).toMatchObject({
+    bugs: [{ title: "Payment fails", severity: "high", actual: "Nothing happens" }],
+    screenshots: [
+      { file: "bugs/01-payment-fails/screenshot.png" },
+      { file: expect.stringMatching(/^screenshots\/01-/) as unknown },
+    ],
+  });
+});
+
+test("saves a page message and takes the screenshot when it closes", async ({
+  panel,
+  recorder,
+  shop,
+}) => {
+  const { page, sessionId } = await startRecording(panel, recorder, `${shop.shopUrl}/checkout`);
+  const opened = new Promise<Dialog>((resolve) => page.once("dialog", resolve));
+  const clicked = page.getByRole("button", { name: "Apply coupon" }).click();
+  const dialog = await opened;
+  await button(panel, "Mark bug").click();
+  await expect(panel.getByText("The page was showing this message")).toContainText(
+    "This coupon is not valid",
+  );
+  expect(await recorder.bugs(sessionId)).toMatchObject([
+    { capture: "pending", url: `${shop.shopUrl}/checkout` },
+  ]);
+  await dialog.accept();
+  await clicked;
+  await expect(preview(panel)).toBeVisible();
+  await expect(panel.getByText("taken after the message was closed")).toBeVisible();
+});
+
+test("keeps the text already written when another bug is marked", async ({
+  panel,
+  recorder,
+  shop,
+}) => {
+  await startRecording(panel, recorder, shop.shopUrl);
+  await panel.bringToFront();
+  await button(panel, "Mark bug").click();
+  await panel.getByLabel("Title").fill("First bug");
+  await button(panel, "Mark bug").click();
+  await button(panel, "Add a title to bug 2").click();
+  await expect(panel.getByRole("form", { name: "Bug 2" })).toBeVisible();
+  await button(panel, "Add a title to bug 1").click();
+  await expect(panel.getByRole("form", { name: "Bug 1" }).getByLabel("Title")).toHaveValue(
+    "First bug",
+  );
+});
+
+test("captures the recorded tab while another one is in front", async ({
+  context,
+  panel,
+  recorder,
+  shop,
+}) => {
+  const { sessionId } = await startRecording(panel, recorder, shop.shopUrl);
+  const other = await context.newPage();
+  await other.bringToFront();
+  await button(panel, "Mark bug").click();
+  await expect(preview(panel)).toBeVisible();
+  expect(await recorder.bugs(sessionId)).toMatchObject([
+    { capture: "taken", url: shop.shopUrl + "/" },
+  ]);
+});
+
+test("marks a bug with the shortcut while the panel is closed", async ({
+  context,
+  extensionId,
+  panel,
+  recorder,
+  serviceWorker,
+  shop,
+}) => {
+  const press = () =>
+    serviceWorker.evaluate(() => {
+      const event = chrome.commands.onCommand as unknown as { dispatch: (name: string) => void };
+      event.dispatch("mark-bug");
+    });
+  await press();
+  await expect.poll(() => badge(serviceWorker)).toBe("!");
+  const { page } = await startRecording(panel, recorder, shop.shopUrl);
+  await expect.poll(() => badge(serviceWorker)).toBe("");
+  await expect(panel.getByText("Mark bug from the page with Alt+Shift+M.")).toBeVisible();
+  await panel.close();
+  await page.bringToFront();
+  await press();
+  await expect.poll(() => badge(serviceWorker)).toBe("1");
+
+  const reopened = await context.newPage();
+  await reopened.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+  await expect(preview(reopened)).toBeVisible();
+});

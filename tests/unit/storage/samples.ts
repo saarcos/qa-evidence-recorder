@@ -79,11 +79,7 @@ export function stepEvent(sessionId: string, seq: number) {
   return redactEvent(event, options).data;
 }
 
-export function networkEntry(
-  sessionId: string,
-  seq: number,
-  changes: Partial<NetworkEntry> = {},
-) {
+export function networkEntry(sessionId: string, seq: number, changes: Partial<NetworkEntry> = {}) {
   return redactNetworkEntry(
     {
       id: `${sessionId}-entry-${String(seq)}`,
@@ -110,6 +106,7 @@ export function bug(sessionId: string, markedAt: number) {
     url: "https://a.test/",
     title: "",
     severity: "medium",
+    capture: "taken",
     screenshotIds: [],
     scriptIds: [],
   };

@@ -47,6 +47,12 @@ describe("production manifest", () => {
     expect(manifest).not.toHaveProperty("content_scripts");
   });
 
+  it("suggests a shortcut to mark bugs", () => {
+    expect(manifest["commands"]).toMatchObject({
+      "mark-bug": { suggested_key: { default: "Alt+Shift+M" } },
+    });
+  });
+
   it("opens the side panel page", () => {
     expect(manifest["manifest_version"]).toBe(3);
     expect(manifest["side_panel"]).toEqual({ default_path: "sidepanel.html" });

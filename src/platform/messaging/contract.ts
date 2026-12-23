@@ -1,3 +1,4 @@
+import { MAX_DETAIL_LENGTH, MAX_TITLE_LENGTH, SEVERITIES, type BugDetails } from "@/core/model/bug";
 import type { SessionCommand } from "@/core/model/session-command";
 import { MAX_BUILD_LENGTH } from "@/core/normalize/build";
 
@@ -8,11 +9,33 @@ export type Message = PanelRequest | { type: "session-changed" };
 const isTabId = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0;
 
+const DETAIL_FIELDS = ["summary", "actual", "expected", "acceptanceCriteria"] as const;
+
+function parseBugDetails(value: unknown): BugDetails | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { title, severity: received, ...rest } = value as Record<string, unknown>;
+  const severity = SEVERITIES.find((known) => known === received);
+  if (typeof title !== "string" || title.trim() === "" || title.length > MAX_TITLE_LENGTH) {
+    return null;
+  }
+  if (!severity) return null;
+  const details: BugDetails = { title: title.trim(), severity };
+  for (const field of DETAIL_FIELDS) {
+    const text = rest[field];
+    if (text === undefined) continue;
+    if (typeof text !== "string" || text.length > MAX_DETAIL_LENGTH) return null;
+    details[field] = text;
+  }
+  return details;
+}
+
 export function parseMessage(value: unknown): Message | null {
   if (typeof value !== "object" || value === null || !("type" in value)) return null;
   switch (value.type) {
     case "sync":
     case "stop":
+    case "mark-bug":
+    case "take-screenshot":
     case "session-changed":
       return { type: value.type };
     case "start":
@@ -28,6 +51,14 @@ export function parseMessage(value: unknown): Message | null {
         value.value.length <= MAX_BUILD_LENGTH
         ? { type: value.type, sessionId: value.sessionId, value: value.value }
         : null;
+    case "save-bug": {
+      if (!("sessionId" in value && "bugId" in value && "details" in value)) return null;
+      const { sessionId, bugId } = value;
+      const details = parseBugDetails(value.details);
+      return typeof sessionId === "string" && typeof bugId === "string" && details
+        ? { type: value.type, sessionId, bugId, details }
+        : null;
+    }
     default:
       return null;
   }

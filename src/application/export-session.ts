@@ -1,15 +1,19 @@
 import { strToU8, zipSync, type Zippable } from "fflate";
+import type { Bug, Screenshot } from "@/core/model/bug";
 import { createHar, type HarCreator } from "@/core/har/har";
 import type { SessionEvent } from "@/core/model/events";
 import type { NetworkEntry } from "@/core/model/network";
 import type { RecoverableToken } from "@/core/redaction/markers";
 import {
+  redactBug,
   redactEvent,
   redactNetworkEntry,
+  redactScreenshot,
   redactSession,
   type RedactionResult,
 } from "@/core/redaction/redact";
 import { restorableTokens, restoreNetworkEntry } from "@/core/redaction/restore";
+import { bugFolder, screenshotFile } from "@/core/report/file-names";
 import type { SecretVault, SessionStore, SettingsStore } from "./ports";
 
 export type HarContent = "redacted" | "real-tokens";
@@ -35,7 +39,7 @@ export interface SessionExporter {
 }
 
 interface ExporterDependencies {
-  store: Pick<SessionStore, "session" | "events" | "networkEntries">;
+  store: Pick<SessionStore, "session" | "events" | "networkEntries" | "bugs" | "screenshots">;
   vault: Pick<SecretVault, "tokens">;
   creator: HarCreator;
   settings: Pick<SettingsStore, "read">;
@@ -67,6 +71,36 @@ const consoleLog = (events: SessionEvent[]) =>
       : [],
   );
 
+interface SavedScreenshot {
+  screenshot: Screenshot;
+  file: string;
+}
+
+function placeScreenshots(bugs: Bug[], screenshots: Screenshot[]): SavedScreenshot[] {
+  const byBug = new Map(
+    bugs.flatMap((bug, index) =>
+      bug.screenshotIds.map((id) => [id, `bugs/${bugFolder(bug, index)}/screenshot.png`]),
+    ),
+  );
+  let loose = 0;
+  return screenshots.map((screenshot) => ({
+    screenshot,
+    file: byBug.get(screenshot.id) ?? `screenshots/${screenshotFile(screenshot, loose++)}`,
+  }));
+}
+
+const imageFiles = async (saved: SavedScreenshot[]) =>
+  Object.fromEntries(
+    await Promise.all(
+      saved.map(
+        async ({ screenshot, file }): Promise<[string, Zippable[string]]> => [
+          file,
+          [new Uint8Array(await screenshot.image.arrayBuffer()), { level: 0 }],
+        ],
+      ),
+    ),
+  );
+
 const tokenIdsIn = (entries: NetworkEntry[]) =>
   new Set(entries.flatMap((entry) => restoreNetworkEntry(entry, NO_TOKENS).missingTokenIds));
 
@@ -88,13 +122,16 @@ export function createSessionExporter({
     },
 
     async exportSession({ sessionId, har }) {
-      const [session, events, entries, storedTokens, { redactionKeys }] = await Promise.all([
-        store.session(sessionId),
-        store.events(sessionId),
-        store.networkEntries(sessionId),
-        vault.tokens(sessionId),
-        settings.read(),
-      ]);
+      const [session, events, entries, bugs, screenshots, storedTokens, { redactionKeys }] =
+        await Promise.all([
+          store.session(sessionId),
+          store.events(sessionId),
+          store.networkEntries(sessionId),
+          store.bugs(sessionId),
+          store.screenshots(sessionId),
+          vault.tokens(sessionId),
+          settings.read(),
+        ]);
       if (!session) throw new Error("The session no longer exists");
       if (session.status !== "stopped") throw new Error("Stop the session before exporting it");
 
@@ -113,6 +150,11 @@ export function createSessionExporter({
       const cleanSession = cleaned(redactSession(session, options));
       const cleanEvents = events.map((event) => cleaned(redactEvent(event, options)));
       const cleanEntries = entries.map((entry) => cleaned(redactNetworkEntry(entry, options)));
+      const cleanBugs = bugs.map((bug) => cleaned(redactBug(bug, options)));
+      const savedScreenshots = placeScreenshots(
+        cleanBugs,
+        screenshots.map((screenshot) => cleaned(redactScreenshot(screenshot, options))),
+      );
 
       const harFile = (exported: NetworkEntry[]) => jsonFile(createHar(exported, creator));
       const network = (): Zippable => {
@@ -125,9 +167,20 @@ export function createSessionExporter({
       const folder = folderName(session.startedAt);
       const content = zipSync({
         [folder]: {
-          "session.json": jsonFile({ session: cleanSession, events: cleanEvents }),
+          "session.json": jsonFile({
+            session: cleanSession,
+            events: cleanEvents,
+            bugs: cleanBugs,
+            screenshots: savedScreenshots.map(({ screenshot: { id, takenAt, url }, file }) => ({
+              id,
+              takenAt,
+              url,
+              file,
+            })),
+          }),
           "console.json": jsonFile(consoleLog(cleanEvents)),
           ...network(),
+          ...(await imageFiles(savedScreenshots)),
         },
       });
       return { fileName: `${folder}.zip`, content };

@@ -22,6 +22,7 @@ export interface SessionCounters {
   consoleErrors: number;
   requests: number;
   failedRequests: number;
+  screenshots: number;
 }
 
 export type TesterAction = StepEvent | NavigationEvent;
@@ -41,6 +42,11 @@ export interface SessionStore {
   latestNetworkEntry: (sessionId: string, requestId: string) => Promise<NetworkEntry | null>;
   bugs: (sessionId: string) => Promise<Bug[]>;
   screenshots: (sessionId: string) => Promise<Screenshot[]>;
+  screenshot: (screenshotId: string) => Promise<Screenshot | null>;
+  latestEvent: <Type extends SessionEvent["type"]>(
+    sessionId: string,
+    type: Type,
+  ) => Promise<Extract<SessionEvent, { type: Type }> | null>;
   lastSeq: (sessionId: string) => Promise<number>;
   counters: (sessionId: string) => Promise<SessionCounters>;
   recentActions: (sessionId: string, limit: number) => Promise<RecentActions>;
@@ -102,6 +108,8 @@ export interface DebuggerPort {
   identifyPage: (tabId: number) => Promise<PageIdentity>;
   pageEnvironment: (tabId: number) => Promise<PageEnvironment>;
   readBuild: (tabId: number, source: BuildSource) => Promise<string | null>;
+  pageUrl: (tabId: number) => Promise<string>;
+  captureScreenshot: (tabId: number) => Promise<Blob>;
   requestBody: (tabId: number, request: BodyRequest) => Promise<CapturedBody>;
   responseBody: (tabId: number, request: BodyRequest) => Promise<CapturedBody>;
   onDisconnected: (listener: (disconnection: Disconnection) => void) => void;
