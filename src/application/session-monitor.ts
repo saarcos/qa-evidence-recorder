@@ -1,6 +1,7 @@
 import type { Bug, Screenshot } from "@/core/model/bug";
-import type { Session } from "@/core/model/session";
+import type { Session, SessionStatus } from "@/core/model/session";
 import type { CommandError, CommandResult } from "@/core/model/session-command";
+import { addMarks, NO_MARKS, type TapeMarks } from "@/core/report/session-tape";
 import type { RecentActions, SessionCounters, SessionStore } from "./ports";
 
 export type MonitorState =
@@ -14,6 +15,7 @@ export type MonitorState =
       actions: RecentActions;
       bugs: Bug[];
       screenshots: Screenshot[];
+      marks: TapeMarks;
     }
   | { type: "failed"; error: CommandError };
 
@@ -26,12 +28,22 @@ export interface SessionMonitor {
 }
 
 interface MonitorDependencies {
-  store: Pick<SessionStore, "sessions" | "counters" | "recentActions" | "bugs" | "screenshots">;
+  store: Pick<
+    SessionStore,
+    "sessions" | "counters" | "recentActions" | "bugs" | "screenshots" | "events"
+  >;
   sync: () => Promise<CommandResult>;
   onSessionChanged: (listener: () => void) => void;
 }
 
 const RECENT_ACTIONS = 6;
+
+interface KnownMarks {
+  sessionId: string;
+  status: SessionStatus;
+  lastSeq: number;
+  marks: TapeMarks;
+}
 
 export function createSessionMonitor({
   store,
@@ -41,12 +53,26 @@ export function createSessionMonitor({
   const listeners = new Set<() => void>();
   let state: MonitorState = { type: "loading" };
   let selectedId: string | null = null;
+  let known: KnownMarks | null = null;
   let requested = 0;
   let running: Promise<void> | null = null;
 
   function show(next: MonitorState): void {
     state = next;
     for (const listener of listeners) listener();
+  }
+
+  async function readMarks({ id, status }: Session): Promise<TapeMarks> {
+    const isCurrent = known?.sessionId === id && known.status === status && status !== "stopped";
+    const { lastSeq, marks } = isCurrent && known ? known : { lastSeq: 0, marks: NO_MARKS };
+    const events = await store.events(id, lastSeq);
+    known = {
+      sessionId: id,
+      status,
+      lastSeq: events.at(-1)?.seq ?? lastSeq,
+      marks: addMarks(marks, events),
+    };
+    return known.marks;
   }
 
   async function read(): Promise<MonitorState> {
@@ -56,13 +82,14 @@ export function createSessionMonitor({
       if (active) selectedId = active.id;
       const session = sessions.find(({ id }) => id === selectedId) ?? sessions[0];
       if (!session) return { type: "empty" };
-      const [counters, actions, bugs, screenshots] = await Promise.all([
+      const [counters, actions, bugs, screenshots, marks] = await Promise.all([
         store.counters(session.id),
         store.recentActions(session.id, active ? RECENT_ACTIONS : Infinity),
         store.bugs(session.id),
         active ? [] : store.screenshots(session.id),
+        readMarks(session),
       ]);
-      return { type: "session", session, sessions, counters, actions, bugs, screenshots };
+      return { type: "session", session, sessions, counters, actions, bugs, screenshots, marks };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       return { type: "failed", error: { type: "unexpected", message } };

@@ -44,7 +44,7 @@ export interface SessionStore {
   deleteSession: (sessionId: string) => Promise<void>;
   session: (sessionId: string) => Promise<Session | null>;
   sessions: () => Promise<Session[]>;
-  events: (sessionId: string) => Promise<SessionEvent[]>;
+  events: (sessionId: string, afterSeq?: number) => Promise<SessionEvent[]>;
   networkEntries: (sessionId: string) => Promise<NetworkEntry[]>;
   latestNetworkEntry: (sessionId: string, requestId: string) => Promise<NetworkEntry | null>;
   bugs: (sessionId: string) => Promise<Bug[]>;

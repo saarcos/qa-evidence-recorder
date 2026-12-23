@@ -1,5 +1,6 @@
 import { useState, type SubmitEvent } from "react";
 import { createKeyClassifier, isUsableKey } from "@/core/redaction/rules";
+import { IconButton } from "../components/IconButton";
 
 interface RedactionKeysProps {
   keys: readonly string[];
@@ -29,28 +30,27 @@ export function RedactionKeys({ keys, onChange }: RedactionKeysProps) {
 
   return (
     <section aria-labelledby="redaction-keys-title">
-      <h3 id="redaction-keys-title">Hidden fields</h3>
+      <h2 id="redaction-keys-title">Hidden fields</h2>
       <p className="hint">
         Passwords and tokens are always hidden. Add other field names whose value must not be saved.
         They also apply when you export earlier sessions.
       </p>
-      <ul className="entries">
-        {keys.map((key) => (
-          <li key={key}>
-            <code>{key}</code>
-            <button
-              type="button"
-              className="secondary"
-              aria-label={`Remove ${key}`}
-              onClick={() => {
-                onChange(keys.filter((kept) => kept !== key));
-              }}
-            >
-              Remove
-            </button>
-          </li>
-        ))}
-      </ul>
+      {keys.length > 0 && (
+        <ul className="card rows">
+          {keys.map((key) => (
+            <li key={key}>
+              <code className="grow">{key}</code>
+              <IconButton
+                icon="trash"
+                label={`Remove ${key}`}
+                onClick={() => {
+                  onChange(keys.filter((kept) => kept !== key));
+                }}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
       <form className="fields" onSubmit={add}>
         <label>
           Field name

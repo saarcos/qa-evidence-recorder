@@ -1,7 +1,19 @@
-import type { Bug } from "@/core/model/bug";
+import type { Bug, Severity } from "@/core/model/bug";
 import { clockTime } from "../clock-time";
 
+export const SEVERITY_LABELS: Record<Severity, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  critical: "Critical",
+};
+
 export const markedTime = ({ markedAt }: Pick<Bug, "markedAt">) => clockTime(markedAt);
+
+export function pagePath(url: string): string {
+  const page = URL.parse(url);
+  return page ? page.pathname + page.search + page.hash : url;
+}
 
 export function captureNote({ capture, dialogMessage, screenshotIds }: Bug): string | null {
   switch (capture) {

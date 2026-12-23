@@ -11,11 +11,10 @@ interface StepFormProps {
   number: number;
   busy: boolean;
   onSave: (correction: StepCorrection) => void;
-  onDelete: () => void;
   onCancel: () => void;
 }
 
-export function StepForm({ step, number, busy, onSave, onDelete, onCancel }: StepFormProps) {
+export function StepForm({ step, number, busy, onSave, onCancel }: StepFormProps) {
   const [label, setLabel] = useState(step.label);
   const [value, setValue] = useState(step.value ?? "");
   const editsValue = hasEditableValue(step);
@@ -58,15 +57,16 @@ export function StepForm({ step, number, busy, onSave, onDelete, onCancel }: Ste
           />
         </label>
       )}
+      <p className="hint">
+        This does not change the network log. What you typed on the page can still be in the request
+        it sent.
+      </p>
       <div className="actions">
-        <button type="submit" disabled={busy || lacksValue}>
-          Save step
-        </button>
         <button type="button" className="secondary" onClick={onCancel}>
           Cancel
         </button>
-        <button type="button" className="secondary" disabled={busy} onClick={onDelete}>
-          Delete step
+        <button type="submit" disabled={busy || lacksValue}>
+          Save step
         </button>
       </div>
     </form>

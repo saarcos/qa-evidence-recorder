@@ -12,5 +12,5 @@ test("opens the side panel from the toolbar icon", async ({ serviceWorker }) => 
 test("renders the side panel page", async ({ context, extensionId }) => {
   const panel = await context.newPage();
   await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
-  await expect(panel.getByRole("heading", { name: "QA Evidence Recorder" })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Ready to record" })).toBeVisible();
 });

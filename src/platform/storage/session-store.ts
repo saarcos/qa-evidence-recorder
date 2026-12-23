@@ -10,8 +10,8 @@ const ALL_STORES = ["sessions", ...EVIDENCE_STORES] as const;
 
 const FIRST_ERROR_STATUS = 400;
 
-const inSession = (sessionId: string) =>
-  IDBKeyRange.bound([sessionId, -Infinity], [sessionId, Infinity]);
+const inSession = (sessionId: string, after = -Infinity) =>
+  IDBKeyRange.bound([sessionId, after], [sessionId, Infinity], true);
 
 const ofType = (sessionId: string, type: SessionEvent["type"]) =>
   IDBKeyRange.bound([sessionId, type, -Infinity], [sessionId, type, Infinity]);
@@ -75,8 +75,8 @@ export function createSessionStore(connect: DatabaseConnection): SessionStore {
       return sessions.sort((a, b) => b.startedAt - a.startedAt);
     },
 
-    events: async (sessionId) =>
-      (await connect()).getAllFromIndex("events", "bySession", inSession(sessionId)),
+    events: async (sessionId, afterSeq = -Infinity) =>
+      (await connect()).getAllFromIndex("events", "bySession", inSession(sessionId, afterSeq)),
 
     networkEntries: async (sessionId) =>
       (await connect()).getAllFromIndex("networkEntries", "bySession", inSession(sessionId)),

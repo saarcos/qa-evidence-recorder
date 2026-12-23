@@ -25,7 +25,7 @@ test("records and stops from the panel", async ({ panel, recorder, shop }) => {
 
   await button(panel, "Stop").click();
   await expect(panel.getByRole("status")).toHaveText("Session saved");
-  await expect(button(panel, "Start")).toBeEnabled();
+  await expect(button(panel, "New session")).toBeEnabled();
 });
 
 test("shows the real state after closing and opening the panel", async ({

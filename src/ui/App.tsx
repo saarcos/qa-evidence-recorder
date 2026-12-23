@@ -1,21 +1,21 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { SessionExporter } from "@/application/export-session";
 import type { SettingsStore } from "@/application/ports";
 import type { SessionMonitor } from "@/application/session-monitor";
 import type { Session } from "@/core/model/session";
 import type { CommandResult, SessionCommand } from "@/core/model/session-command";
 import type { Screenshot } from "@/core/model/bug";
-import { BugsPanel } from "./bugs/BugsPanel";
+import { useBugDrafts } from "./bugs/use-bug-drafts";
 import { ExportPanel } from "./export/ExportPanel";
 import { errorMessage } from "./session/messages";
-import { BuildVersion } from "./session/BuildVersion";
-import { SessionView, type SessionAction } from "./session/SessionView";
-import { ScreenshotGrid } from "./review/ScreenshotGrid";
-import { StepList } from "./review/StepList";
-import { SessionList } from "./sessions/SessionList";
+import type { SessionAction } from "./session/SessionHeader";
+import { SessionScreen } from "./session/SessionScreen";
+import { HomeScreen } from "./sessions/HomeScreen";
 import { SettingsPanel } from "./settings/SettingsPanel";
 import { useSettings } from "./settings/use-settings";
 import "./app.css";
+
+type Screen = "session" | "home" | "export" | "settings";
 
 export interface AppProps {
   monitor: SessionMonitor;
@@ -41,6 +41,10 @@ export function App({
   const state = useSyncExternalStore(monitor.subscribe, monitor.current);
   const editable = useSettings(settings);
   const [shortcut, setShortcut] = useState<string | null>();
+  const [chosenScreen, setChosenScreen] = useState<Screen>("session");
+  const [previousScreen, setPreviousScreen] = useState<Screen>("session");
+  const drafts = useBugDrafts();
+  const container = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -86,99 +90,123 @@ export function App({
     await editable.save({ manualBuilds });
   }
 
-  const session = state.type === "session" ? state.session : null;
-  const saved = session?.status === "stopped" && session;
+  function show(screen: Screen): void {
+    setProblem(null);
+    setPreviousScreen(chosenScreen);
+    setChosenScreen(screen);
+    container.current?.focus({ preventScroll: true });
+    scrollTo(0, 0);
+  }
 
-  return (
-    <main>
-      <h1>QA Evidence Recorder</h1>
-      {problem !== null && (
-        <p role="alert" className="error">
-          {problem}
-        </p>
-      )}
-      <SessionView
-        state={state}
-        busy={busy}
-        shortcut={shortcut}
-        onAction={(action) => {
-          void attempt(() => commandFor(action));
-        }}
-      />
-      {state.type === "session" && state.bugs.length > 0 && (
-        <BugsPanel
-          key={`bugs-${state.session.id}`}
-          bugs={state.bugs}
-          busy={busy}
-          screenshot={screenshot}
-          onSave={({ id, sessionId }, details) =>
-            change({ type: "save-bug", sessionId, bugId: id, details })
-          }
-          onDelete={({ id, sessionId }) => {
-            void change({ type: "delete-bug", sessionId, bugId: id });
+  async function start(): Promise<void> {
+    if (await attempt(() => commandFor("start"))) show("session");
+  }
+
+  async function open(sessionId: string): Promise<void> {
+    await monitor.select(sessionId);
+    show("session");
+  }
+
+  const shown = state.type === "session" ? state : null;
+  const isStopped = shown?.session.status === "stopped";
+  const openSettings = () => {
+    show("settings");
+  };
+
+  function screen() {
+    if (chosenScreen === "settings") {
+      return (
+        <SettingsPanel
+          editable={editable}
+          currentSite={shown?.session.site}
+          onBack={() => {
+            show(previousScreen);
           }}
         />
-      )}
-      {saved && state.type === "session" && state.actions.latest.length > 0 && (
-        <StepList
-          key={`steps-${saved.id}`}
-          actions={state.actions.latest}
+      );
+    }
+    if (state.type === "loading") return <p className="content">Loading…</p>;
+    if (state.type === "failed") {
+      return (
+        <div className="content">
+          <p role="alert" className="error">
+            {errorMessage(state.error)}
+          </p>
+        </div>
+      );
+    }
+    if (state.type === "empty" || (chosenScreen === "home" && isStopped)) {
+      return (
+        <HomeScreen
+          sessions={state.type === "empty" ? [] : state.sessions}
           busy={busy}
-          onCorrect={(stepId, correction) =>
-            change({ type: "correct-step", sessionId: saved.id, stepId, correction })
-          }
-          onDelete={(stepId) => {
-            void change({ type: "delete-step", sessionId: saved.id, stepId });
+          onStart={() => {
+            void start();
           }}
-        />
-      )}
-      {saved && state.type === "session" && state.screenshots.length > 0 && (
-        <ScreenshotGrid
-          key={`screenshots-${saved.id}`}
-          screenshots={state.screenshots}
-          bugs={state.bugs}
-          busy={busy}
-          load={screenshot}
-          onDelete={(screenshotId) => {
-            void change({ type: "delete-screenshot", sessionId: saved.id, screenshotId });
-          }}
-        />
-      )}
-      {session && editable.settings && (
-        <BuildVersion
-          key={`version-${session.id}`}
-          session={session}
-          suggestion={editable.settings.manualBuilds[session.site ?? ""]}
-          busy={busy}
-          onSave={(value) => {
-            void saveBuild(session, value);
-          }}
-        />
-      )}
-      {saved && state.type === "session" && (
-        <ExportPanel
-          key={`export-${saved.id}`}
-          sessionId={saved.id}
-          screenshots={state.counters.screenshots}
-          untitledBugs={state.bugs.filter(({ status }) => status === "draft").length}
-          exporter={exporter}
-          download={download}
-        />
-      )}
-      {saved && state.type === "session" && (
-        <SessionList
-          sessions={state.sessions}
-          shownId={saved.id}
-          busy={busy}
           onOpen={(sessionId) => {
-            void monitor.select(sessionId);
+            void open(sessionId);
           }}
           onDelete={(sessionId) => {
             void change({ type: "delete-session", sessionId });
           }}
+          onSettings={openSettings}
         />
+      );
+    }
+    const { session, counters, bugs, actions } = state;
+    if (chosenScreen === "export" && isStopped) {
+      return (
+        <ExportPanel
+          key={session.id}
+          session={session}
+          counters={counters}
+          bugs={bugs.length}
+          steps={actions.total}
+          exporter={exporter}
+          download={download}
+          onBack={() => {
+            show("session");
+          }}
+        />
+      );
+    }
+    return (
+      <SessionScreen
+        key={session.id}
+        state={state}
+        suggestedBuild={editable.settings?.manualBuilds[session.site ?? ""]}
+        settingsRead={editable.settings !== null}
+        shortcut={shortcut}
+        busy={busy}
+        drafts={drafts}
+        screenshot={screenshot}
+        change={change}
+        onAction={(action) => {
+          if (action === "start") void start();
+          else void attempt(() => commandFor(action));
+        }}
+        onSaveBuild={(value) => {
+          void saveBuild(session, value);
+        }}
+        onSessions={() => {
+          show("home");
+        }}
+        onSettings={openSettings}
+        onExport={() => {
+          show("export");
+        }}
+      />
+    );
+  }
+
+  return (
+    <main ref={container} tabIndex={-1}>
+      {problem !== null && (
+        <p role="alert" className="error problem">
+          {problem}
+        </p>
       )}
-      <SettingsPanel editable={editable} currentSite={session?.site} />
+      {screen()}
     </main>
   );
 }

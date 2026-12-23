@@ -7,10 +7,15 @@ export function RecentSteps({ actions: { total, latest } }: { actions: RecentAct
   if (total === 0) return null;
   const texts = actionTexts(latest).slice(-SHOWN_STEPS);
   const shown = latest.slice(-SHOWN_STEPS);
+  const skipped = total - shown.length;
   return (
-    <section className="steps" aria-labelledby="steps-heading">
-      <h3 id="steps-heading">Latest steps</h3>
-      <ol start={total - shown.length + 1}>
+    <section aria-labelledby="steps-heading">
+      <h2 id="steps-heading">Latest steps</h2>
+      <ol
+        className="card numbered"
+        start={skipped + 1}
+        style={{ counterReset: `step ${String(skipped)}` }}
+      >
         {shown.map(({ id }, index) => (
           <li key={id}>{texts[index]}</li>
         ))}

@@ -1,5 +1,6 @@
 import { useState, type SubmitEvent } from "react";
 import type { BuildRule } from "@/core/model/settings";
+import { IconButton } from "../components/IconButton";
 import { ruleFrom, ruleText, type RuleDraft, type RuleKind } from "./build-rule";
 
 interface BuildRulesProps {
@@ -37,30 +38,32 @@ export function BuildRules({ rules, currentSite, onChange }: BuildRulesProps) {
 
   return (
     <section aria-labelledby="build-rules-title">
-      <h3 id="build-rules-title">Where to find the version</h3>
+      <h2 id="build-rules-title">Where to find the version</h2>
       <p className="hint">
         Common version tags are found without a rule. Add one for a site that shows its version
         somewhere else. It applies from the next recording, and each site has one rule.
       </p>
-      <ul className="entries">
-        {rules.map((rule) => (
-          <li key={rule.site}>
-            <span>
-              {rule.site}: {KINDS[rule.kind].name.toLowerCase()} <code>{ruleText(rule)}</code>
-            </span>
-            <button
-              type="button"
-              className="secondary"
-              aria-label={`Remove the rule for ${rule.site}`}
-              onClick={() => {
-                onChange(rules.filter(({ site }) => site !== rule.site));
-              }}
-            >
-              Remove
-            </button>
-          </li>
-        ))}
-      </ul>
+      {rules.length > 0 && (
+        <ul className="card rows">
+          {rules.map((rule) => (
+            <li key={rule.site}>
+              <span className="grow">
+                <strong>{rule.site}</strong>
+                <small>
+                  {KINDS[rule.kind].name}: <code>{ruleText(rule)}</code>
+                </small>
+              </span>
+              <IconButton
+                icon="trash"
+                label={`Remove the rule for ${rule.site}`}
+                onClick={() => {
+                  onChange(rules.filter(({ site }) => site !== rule.site));
+                }}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
       <form className="fields" onSubmit={add}>
         <label>
           Site

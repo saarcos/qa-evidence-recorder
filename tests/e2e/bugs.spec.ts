@@ -39,20 +39,20 @@ test("marks a bug, describes it and exports its screenshot", async ({
   await expect.poll(() => badge(serviceWorker)).toBe("1");
 
   await panel.getByLabel("Title").fill("Payment fails");
-  await panel.getByLabel("Severity").selectOption("high");
-  await panel.getByText("More details (optional)").click();
+  await panel.getByRole("radio", { name: "High" }).check();
   await panel.getByLabel("Actual result").fill("Nothing happens");
   await button(panel, "Save bug").click();
-  await expect(panel.getByRole("list", { name: "Saved bugs" })).toContainText("1. Payment fails");
+  await expect(panel.getByRole("list", { name: "Bugs" })).toContainText("Payment fails");
   await expect.poll(() => badge(serviceWorker)).toBe("");
 
   await button(panel, "Screenshot").click();
   await expect(panel.getByText("2 screenshots saved")).toBeVisible();
   await button(panel, "Stop").click();
+  await button(panel, "Export").click();
   await expect(panel.getByRole("note")).toContainText("Screenshots are exported exactly");
 
   const downloading = panel.waitForEvent("download");
-  await button(panel, "Export").click();
+  await button(panel, "Export .zip").click();
   const files = unzipSync(await readFile(await (await downloading).path()));
   const contentOf = (ending: string) =>
     Object.entries(files).find(([path]) => path.endsWith(ending))?.[1] ?? new Uint8Array();
@@ -98,6 +98,8 @@ test("keeps the text already written when another bug is marked", async ({
   await panel.bringToFront();
   await button(panel, "Mark bug").click();
   await panel.getByLabel("Title").fill("First bug");
+  await button(panel, "Settings").click();
+  await button(panel, "Back").click();
   await button(panel, "Mark bug").click();
   await button(panel, "Add a title to bug 2").click();
   await expect(panel.getByRole("form", { name: "Bug 2" })).toBeVisible();
@@ -105,6 +107,10 @@ test("keeps the text already written when another bug is marked", async ({
   await expect(panel.getByRole("form", { name: "Bug 1" }).getByLabel("Title")).toHaveValue(
     "First bug",
   );
+  await button(panel, "Finish later").click();
+  await button(panel, "Stop").click();
+  await button(panel, "Add a title to bug 1").click();
+  await expect(panel.getByRole("textbox", { name: "Title" })).toHaveValue("First bug");
 });
 
 test("captures the recorded tab while another one is in front", async ({

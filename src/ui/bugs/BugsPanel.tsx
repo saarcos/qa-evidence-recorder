@@ -1,77 +1,37 @@
-import { useState } from "react";
-import type { Bug, BugDetails, Screenshot } from "@/core/model/bug";
-import { BugForm } from "./BugForm";
-import { BugList } from "../review/BugList";
-import { markedTime } from "./bug-text";
+import type { BugActions, NumberedBug } from "./bug-actions";
+import { BugCard } from "./BugCard";
+import { BugItem } from "./BugItem";
 
 interface BugsPanelProps {
-  bugs: Bug[];
-  busy: boolean;
-  screenshot: (screenshotId: string) => Promise<Screenshot | null>;
-  onSave: (bug: Bug, details: BugDetails) => Promise<boolean>;
-  onDelete: (bug: Bug) => void;
+  title: string;
+  bugs: NumberedBug[];
+  actions: BugActions;
+  onDescribe: (bugId: string) => void;
 }
 
-export function BugsPanel({ bugs, busy, screenshot, onSave, onDelete }: BugsPanelProps) {
-  const [chosenId, setChosenId] = useState<string | null>(null);
-  const numbered = bugs.map((bug, index) => ({ bug, number: index + 1 }));
-  const untitled = numbered.filter(({ bug }) => bug.status === "draft");
-  const saved = numbered.filter(({ bug }) => bug.status === "ready");
-  const open = untitled.find(({ bug }) => bug.id === chosenId) ?? untitled[0];
-  const waiting = untitled.filter((candidate) => candidate !== open);
-
+export function BugsPanel({ title, bugs, actions, onDescribe }: BugsPanelProps) {
+  if (bugs.length === 0) return null;
   return (
-    <section className="bugs" aria-labelledby="bugs-title">
-      <h3 id="bugs-title">Bugs</h3>
-      {untitled.map(({ bug, number }) => (
-        <BugForm
-          key={bug.id}
-          bug={bug}
-          number={number}
-          hidden={bug !== open?.bug}
-          busy={busy}
-          screenshot={screenshot}
-          onSave={(details) => {
-            void onSave(bug, details);
-          }}
-          onDelete={() => {
-            onDelete(bug);
-          }}
-        />
-      ))}
-      {waiting.length > 0 && (
-        <>
-          <p className="hint">Waiting for a title:</p>
-          <ul className="entries" aria-label="Bugs without a title">
-            {waiting.map(({ bug, number }) => (
-              <li key={bug.id}>
-                <span>
-                  Bug {number}, marked at {markedTime(bug)}
-                </span>
-                <button
-                  type="button"
-                  className="secondary"
-                  aria-label={`Add a title to bug ${String(number)}`}
-                  onClick={() => {
-                    setChosenId(bug.id);
-                  }}
-                >
-                  Add title
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {saved.length > 0 && (
-        <BugList
-          bugs={saved}
-          busy={busy}
-          screenshot={screenshot}
-          onSave={onSave}
-          onDelete={onDelete}
-        />
-      )}
+    <section aria-labelledby="bugs-title">
+      <h2 id="bugs-title">{title}</h2>
+      <ul className="card rows" aria-label={title}>
+        {bugs.map(({ bug, number }) => (
+          <li key={bug.id}>
+            {bug.status === "draft" ? (
+              <BugCard
+                bug={bug}
+                number={number}
+                actions={actions}
+                onEdit={() => {
+                  onDescribe(bug.id);
+                }}
+              />
+            ) : (
+              <BugItem bug={bug} number={number} actions={actions} />
+            )}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
