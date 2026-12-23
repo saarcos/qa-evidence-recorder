@@ -126,9 +126,8 @@ test("shows the AI prompt of a bug and copies it", async ({ context, panel, reco
   await button(panel, "Copy prompt").click();
   await expect(panel.getByRole("status")).toHaveText("Copied.");
   await context.grantPermissions(["clipboard-read"]);
-  expect(await panel.evaluate(() => navigator.clipboard.readText())).toBe(
-    await prompt.inputValue(),
-  );
+  const copied = await panel.evaluate(() => navigator.clipboard.readText());
+  expect(copied.replaceAll("\r\n", "\n")).toBe(await prompt.inputValue());
 
   await button(panel, "Back").click();
   await expect(panel.getByRole("list", { name: "Evidence" })).toContainText("Payment fails");
@@ -224,7 +223,12 @@ test("marks a bug with the shortcut while the panel is closed", async ({
   await expect.poll(() => badge(serviceWorker)).toBe("!");
   const { page } = await startRecording(panel, recorder, shop.shopUrl);
   await expect.poll(() => badge(serviceWorker)).toBe("");
-  await expect(panel.getByText("Mark bug from the page with Alt+Shift+M.")).toBeVisible();
+  const shortcut = await panel.evaluate(async () => {
+    const commands = await chrome.commands.getAll();
+    return commands.find(({ name }) => name === "mark-bug")?.shortcut;
+  });
+  expect(shortcut).toBeTruthy();
+  await expect(panel.getByText(`Mark bug from the page with ${String(shortcut)}.`)).toBeVisible();
   await panel.close();
   await page.bringToFront();
   await press();
