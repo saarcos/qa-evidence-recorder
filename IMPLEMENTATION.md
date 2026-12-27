@@ -1248,7 +1248,7 @@ Aquí termina el MVP. Se publica la primera versión y se usa en trabajo real an
 
 #### T-21: README y demo
 
-**Estado:** README corto adelantado el 2026-12-22 por decisión de Sebastián, con capturas. Falta el GIF y sumar lo que agreguen T-15 a T-18.
+**Estado:** README corto adelantado el 2026-12-22 por decisión de Sebastián. El 2026-12-23 se agregaron el GIF y lo nuevo de T-15 a T-18.
 
 **Depende de:** T-20
 

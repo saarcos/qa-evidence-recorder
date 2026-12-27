@@ -4,12 +4,9 @@
 
 [![CI](https://github.com/saarcos/qa-evidence-recorder/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/saarcos/qa-evidence-recorder/actions/workflows/ci.yml)
 
-A Chrome extension that records a manual testing session and exports the evidence for a bug report: steps, console, network, screenshots and environment, in one `.zip`.
+A Chrome extension that records a manual testing session and exports the evidence for a bug report: steps, console, network, screenshots and environment, in one `.zip`, with a ticket already drafted for each bug.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/hero-dark.png">
-  <img src="docs/hero-light.png" alt="The recorder panel next to a demo shop. It shows a running timer, two console errors, one failed request, a marked bug and the latest steps.">
-</picture>
+![Demo: a tester records a failed payment in a demo shop, marks the bug, describes it and exports it. The export contains a ticket with the steps, the console error and the failed request, and a prompt for an AI assistant.](docs/demo.gif)
 
 ## Why
 
@@ -25,11 +22,11 @@ Everything stays in your browser. There is no server and no account.
 2. Test as usual. Clicks, form changes, navigation, console messages and network requests are recorded.
 3. When something breaks, press **Mark bug** or `Alt+Shift+M`. The screenshot is taken at that moment, before any form appears.
 4. If you need a console script, run it from **Console scripts**. Its code and result travel with the bugs marked after it.
-5. Press **Stop**, correct or delete anything you don't want to share, and export.
+5. Press **Stop**, correct or delete anything you don't want to share, choose a ticket template and export.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screens-dark.png">
-  <img src="docs/screens-light.png" alt="Three panel screens: describing a bug, reviewing the recorded steps, and choosing what to export.">
+  <img src="docs/screens-light.png" alt="Three panel screens: running a console script, describing a bug with that script attached, and choosing the ticket template and what to export.">
 </picture>
 
 The exported file looks like this:
@@ -58,6 +55,12 @@ Start with `report.md`. Each bug comes with what happened around it:
 00:39  CONSOLE  Uncaught (in promise) TypeError: Cannot read properties of undefined (reading 'id')
 00:41  BUG 01   Payment fails with saved card
 ```
+
+## From evidence to ticket
+
+- **Your template.** `ticket.md` follows the format your team uses. Write templates in the settings with names such as `{{steps}}`, `{{environment}}` or `{{console_errors}}`, and the extension fills them in. What you didn't write is marked `[To complete]`.
+- **A prompt for your AI assistant.** `prompt.md` has the template, the evidence and rules against inventing facts. You can read it and copy it from the panel, and add your own instructions in the settings. The extension never sends it anywhere.
+- **Console scripts.** Run a script in the page, save it for later, or add one you already ran in DevTools. You choose which ones go in each ticket.
 
 ## Try it
 
